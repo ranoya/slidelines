@@ -145,6 +145,28 @@ $_GET = [];
   .win-body::-webkit-scrollbar-button, .polaroid-caption::-webkit-scrollbar-button, #searchList::-webkit-scrollbar-button, .console-history::-webkit-scrollbar-button, .logc-list::-webkit-scrollbar-button{
     display:none; width:0; height:0;
   }
+  /* minimap(): miniatura do canvas na parte de baixo da tela */
+  #minimap{
+    position:fixed; left:50%; transform:translateX(-50%); z-index:9998; display:none;
+    background:var(--panel); border:1px solid var(--panel-border); border-radius:8px;
+    box-shadow:0 4px 14px var(--shadow); overflow:hidden; cursor:pointer; touch-action:none; user-select:none;
+  }
+  #minimap .mm-world{ position:absolute; inset:4px; }
+  #minimap .mm-thumb{
+    position:absolute; overflow:hidden; box-sizing:border-box; pointer-events:none;
+    border:1px solid var(--win-border); border-radius:2px; background:var(--win-bg);
+    background-position:center center; background-size:cover; background-repeat:no-repeat;
+  }
+  #minimap .mm-thumb video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+  #minimap .mm-thumb svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #minimap .mm-label{
+    position:absolute; left:2px; right:2px; top:1px; font-size:8px; line-height:1.2; color:var(--muted);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  #minimap .mm-view{
+    position:absolute; box-sizing:border-box; pointer-events:none;
+    border:2px solid var(--accent); border-radius:2px; background:transparent;
+  }
   /* slide(): sem cabeçalho, aba ou moldura — só a borda e a sombra das janelas comuns */
   .win.slide-win > .win-resize{ display:none; }
   .slide-body{ position:relative; overflow:hidden; }
@@ -406,6 +428,8 @@ $_GET = [];
   <input id="cmdInput" placeholder='digite help() para ver todos os comandos' autocomplete="off">
   <span id="hint">Enter</span>
 </div>
+
+<div id="minimap"><div class="mm-world"></div></div>
 
 <div id="searchPanel">
   <input id="searchInput" placeholder="Filtrar janelas..." autocomplete="off">
@@ -1334,7 +1358,7 @@ $_GET = [];
   // ---- ajuda ----
   var HELP_HTML = `
 <h4>Como usar</h4>
-<p>Digite uma instrução JavaScript na barra de comando e pressione Enter. As funções abaixo também podem ser chamadas pelo console do navegador (DevTools). Para navegar, arraste o fundo vazio com o botão direito ou o do meio do mouse. O scroll dá zoom apenas quando o mouse está sobre o fundo, não sobre uma janela.</p>
+<p>Digite uma instrução JavaScript na barra de comando e pressione Enter. As funções abaixo também podem ser chamadas pelo console do navegador (DevTools). Para navegar, arraste o fundo vazio com o botão direito ou o do meio do mouse. O scroll age apenas quando o mouse está sobre o fundo, não sobre uma janela: a rolagem vertical (roda comum, dois dedos para cima/baixo no touchpad) dá zoom, e a rolagem horizontal (roda lateral, dois dedos para os lados no touchpad, ou Shift + roda) desloca o canvas para a esquerda ou para a direita. Num gesto inclinado vale o eixo predominante. Sobre o minimap, a rolagem horizontal também desloca o canvas.</p>
 <p>A ordem dos parâmetros de posição/tamanho é sempre <code>w, h, x, y</code> (largura, altura, x, y) — dá para informar só <code>w</code> e <code>h</code> e deixar <code>x, y</code> de fora. Cada um aceita um número (pixels do espaço do canvas) ou uma string terminada em <code>%</code> (porcentagem da tela visível no momento, ex.: <code>"50%"</code>, <code>"40%"</code>). Todos são sempre opcionais. Valores em <code>%</code> ficam ligados à tela: quando ela muda de tamanho, ou quando se entra ou sai da tela cheia, eles são recalculados, então uma janela criada com altura <code>"50%"</code> continua ocupando metade da altura da tela (no zoom em que foi criada). Mover a janela à mão desfaz o vínculo da posição, e redimensioná-la à mão desfaz o do tamanho; <code>setPosition</code> com <code>%</code> cria vínculos novos, e com número os substitui. O <code>savestate()</code> grava em <code>%</code> o que ainda está ligado à tela. Sem <code>w</code>/<code>h</code> informados (e sem nome já registrado), a janela nasce com pelo menos 65% da largura e 60% da altura da tela visível. Se uma janela é criada só com um nome já registrado (sem w, h, x, y), ela reabre na posição e no tamanho em que foi deixada. Valores explícitos têm prioridade sobre o registro.</p>
 <p>Ao maximizar uma janela, o zoom do ambiente é zerado para 100% antes dela ocupar a tela — assim o cabeçalho e os botões não ficam desproporcionais. Ao restaurar, o zoom volta exatamente ao valor de antes de maximizar.</p>
 <hr>
@@ -1358,6 +1382,14 @@ $_GET = [];
 <p>Janela de slide: sem barra de título, sem aba lateral e sem moldura, só a borda simples e a sombra das janelas comuns. Não tem botões nem alça de redimensionar e não se arrasta com o mouse: é posicionada por código (<code>w, h, x, y</code>, <code>setPosition</code>, <code>moveTo</code>) e fechada com <code>remove(título)</code>. Sem título, usa "Slide N".</p>
 <p><code>corDeFundo</code> é qualquer cor CSS (ex.: <code>"rgba(255, 255, 255, 1)"</code>) e pinta o fundo da janela; sem ela, vale a cor da barra de título das janelas comuns no tema atual.</p>
 <p><code>tipo</code> decide como a url é carregada. Sem tipo, ou com <code>"auto"</code>/<code>null</code>, vale a extensão da url: <code>.svg</code> é buscado por <code>fetch</code> e o código entra na janela, como na <code>svg()</code> (sujeito às regras de CORS); imagens (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code>, <code>.webp</code>, <code>.avif</code>, <code>.bmp</code>, <code>.ico</code>, <code>.apng</code>) entram como fundo de um bloco que ocupa a janela, centralizadas e cobrindo toda a área (<code>background-size: cover</code>); vídeos (<code>.mp4</code>, <code>.webm</code>) entram numa tag <code>&lt;video&gt;</code> com os controles nativos, inteiros na janela; qualquer outra url vira um <code>&lt;iframe frameborder="0"&gt;</code>, com o mesmo carregamento preguiçoso da <code>newframe</code>. Com tipo <code>"svg"</code>, <code>"jpg"</code>, <code>"jpeg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code> (e também os demais formatos de imagem da lista, ou <code>"iframe"</code>), a interpretação é forçada, mesmo que a url não termine com essa extensão.</p>
+<hr>
+<h4>Minimap</h4>
+<p>Na parte de baixo da tela fica um minimap: uma miniatura de todas as janelas do canvas, na posição e no tamanho relativos que têm, e um retângulo vazado na cor de destaque que mostra exatamente a parte do canvas que está na tela. Ele ocupa no máximo 70% da largura da tela e no máximo 2 vezes a altura da barra de comandos, e se ajusta para caber o conjunto de janelas e a área vista. Fica logo acima da barra de comandos quando ela está visível, e na altura dela quando ela não está (<code>nodev()</code>, <code>superdevmode()</code> ou <code>floatdevmode()</code>). Some enquanto há uma janela maximizada. Widgets não aparecem nele.</p>
+<p>Miniaturas: imagens aparecem como a própria imagem; vídeos mostram um frame escolhido ao acaso no meio do vídeo; svg aparece como o próprio desenho; janelas com iframe (sites, documentos) aparecem como um bloco com o título e o domínio, porque o navegador não permite que a página capture a imagem de um site de outra origem; as demais janelas aparecem como um bloco com o título. Clicar ou arrastar no minimap leva a tela até aquele ponto (só no eixo horizontal). Com <code>inertia()</code> ligado, ao soltar um arrasto no minimap o retângulo continua deslizando na direção do gesto e vai freando, com a mesma intensidade da inércia do canvas.</p>
+<code class="sig">minimap()</code>
+<p>Mostra o minimap (padrão).</p>
+<code class="sig">nominimap()</code>
+<p>Esconde o minimap.</p>
 <hr>
 <h4>Polaroid</h4>
 <code class="sig">polaroid(url, texto, título, w, h, x, y)</code>
@@ -1448,7 +1480,7 @@ apenas para URLs terminadas em <code>.svg</code>, como na <code>svg()</code>.</p
 <code class="sig">setPan(x)</code>
 <p>O <code>y</code> (segundo argumento) é aceito mas ignorado, já que o eixo vertical é fixo. Desloca o canvas diretamente para as coordenadas <code>x, y</code> (em pixels do espaço do canvas), sem precisar simular arrastar o fundo. Útil pra implementações manuais que queiram levar o usuário a um ponto específico.</p>
 <code class="sig">inertia(nível)</code>
-<p><code>nível</code> vai de 0 a 1 (sem valor, usa 0.5): 0 equivale a <code>noinertia()</code>, 0.3 é uma inércia curta, 0.7 é um deslize médio e 1 desliza bem mais longe. Liga o efeito de inércia no pan: ao soltar o botão direito (ou o do meio) no fim de um arrasto do fundo, o canvas continua deslizando na direção do movimento e vai freando sozinho; quanto mais rápido o gesto, mais longe ele desliza. Qualquer clique, toque, scroll, zoom ou comando de posição interrompe o deslizamento. Vale também para o toque e para o arrasto feito com uma ferramenta do <code>draw()</code> ativa. Chamar de novo com outro nível troca a intensidade. Vem desligado.</p>
+<p><code>nível</code> vai de 0 a 1 (sem valor, usa 0.5): 0 equivale a <code>noinertia()</code>, 0.3 é uma inércia curta, 0.7 é um deslize médio e 1 desliza bem mais longe. Liga o efeito de inércia no pan: ao soltar o botão direito (ou o do meio) no fim de um arrasto do fundo, o canvas continua deslizando na direção do movimento e vai freando sozinho; quanto mais rápido o gesto, mais longe ele desliza. Qualquer clique, toque, scroll, zoom ou comando de posição interrompe o deslizamento. Vale também para o toque, para o arrasto feito com uma ferramenta do <code>draw()</code> ativa e para o arrasto do retângulo no minimap. Chamar de novo com outro nível troca a intensidade. Vem desligado.</p>
 <code class="sig">noinertia()</code>
 <p>Desliga o efeito de inércia (o pan volta a parar assim que você solta).</p>
 <code class="sig">tilt()</code>
@@ -2324,7 +2356,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     drawCapture.addEventListener('mousedown', function(e){ if (e.button === 1) e.preventDefault(); });
     drawCapture.addEventListener('wheel', function(e){
       e.preventDefault();
-      zoomBy(e.deltaY < 0 ? 1.014 : 1 / 1.014, e.clientX, e.clientY);
+      wheelNav(e);
     }, { passive: false });
     drawCapture.addEventListener('pointerleave', function(){ if (!drawGesture) drawRing.style.display = 'none'; });
 
@@ -2610,6 +2642,12 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     updateDataLinks();
     checkLazyFrames();
     pollState();
+    // o navegador pode rolar sozinho a área do canvas (foco num campo, âncora de um site embutido...),
+    // deslocando tudo na vertical por fora do pan: aqui essa rolagem é desfeita a cada quadro
+    if (viewport.scrollTop || viewport.scrollLeft){ viewport.scrollTop = 0; viewport.scrollLeft = 0; }
+    var se = document.scrollingElement;
+    if (se && (se.scrollTop || se.scrollLeft)){ se.scrollTop = 0; se.scrollLeft = 0; }
+    updateMinimap();
     windows.forEach(function(w){
       if (w.classList.contains('maximized')) fitMaximizedWindow(w);
     });
@@ -2888,6 +2926,26 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     if (e.target === viewport || suppressCtx) e.preventDefault();
   });
 
+  // ---- roda do mouse / touchpad: rolagem vertical dá zoom, rolagem horizontal desloca o canvas ----
+  // deltas em pixels de tela (linhas e páginas convertidas); Shift + roda comum vira rolagem horizontal
+  function wheelDeltas(e){
+    var k = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? viewport.clientHeight : 1);
+    var dx = e.deltaX * k, dy = e.deltaY * k;
+    if (e.shiftKey && !dx){ dx = dy; dy = 0; }
+    return { x: dx, y: dy };
+  }
+  function wheelNav(e){
+    var d = wheelDeltas(e);
+    if (!d.x && !d.y) return;
+    // o eixo dominante do gesto decide: evita que um rolar vertical meio torto no touchpad também desloque
+    if (Math.abs(d.x) > Math.abs(d.y)){
+      pan.x -= d.x / zoom; // rolar para a direita leva a tela para a direita
+      applyTransform();
+    } else {
+      zoomBy(d.y < 0 ? 1.014 : 1 / 1.014, e.clientX, e.clientY);
+    }
+  }
+
   function zoomBy(factor, sx, sy){
     var before = screenToCanvas(sx, sy);
     zoom = Math.min(4, Math.max(0.2, zoom * factor));
@@ -2961,7 +3019,9 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     while (inertiaSamples.length > 1 && t - inertiaSamples[0].t > 100) inertiaSamples.shift(); // só os últimos 100 ms contam
   }
   function inertiaBegin(x, y){ inertiaStop(); inertiaSamples = []; inertiaTrack(x, y); }
-  function inertiaRelease(){
+  // kx (opcional): quantas unidades de pan.x cada pixel do gesto vale. Padrão 1/zoom (arrasto do fundo);
+  // o minimap passa -1/escala, já que arrastar o retângulo para a direita leva a tela para a direita
+  function inertiaRelease(kx){
     var s = inertiaSamples; inertiaSamples = [];
     if (!inertiaOn || s.length < 2) return;
     var a = s[0], b = s[s.length - 1], now = performance.now();
@@ -2974,7 +3034,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     (function step(){
       var t = performance.now(), dt = Math.min(t - last, 50);
       last = t;
-      pan.x += vx * dt / zoom; pan.y += vy * dt / zoom;
+      pan.x += vx * dt * (typeof kx === 'number' ? kx : 1 / zoom); pan.y += vy * dt / zoom;
       var decay = Math.exp(-dt / inertiaTau);
       vx *= decay; vy *= decay;
       inertiaStepping = true; applyTransform(); inertiaStepping = false;
@@ -3005,7 +3065,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     // sobre uma janela, o scroll pertence ao conteúdo dela: sem zoom do canvas
     if (e.target.closest && e.target.closest('.win')) return;
     e.preventDefault();
-    zoomBy(e.deltaY < 0 ? 1.014 : 1 / 1.014, e.clientX, e.clientY);
+    wheelNav(e);
   }, {passive:false});
 
   // ---- botões e console de comando ----
@@ -3267,6 +3327,172 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
   }
   window.widget = widget;
   window.removewidget = removewidget;
+
+  // ---- minimap(): miniatura das janelas ao longo do canvas + retângulo da área vista na tela ----
+  var mmEl = document.getElementById('minimap');
+  var mmWorld = mmEl.querySelector('.mm-world');
+  var mmView = document.createElement('div'); mmView.className = 'mm-view'; mmWorld.appendChild(mmView);
+  var mmOn = true;
+  var mmThumbs = new Map();   // janela -> { el, kind, filled }
+  var mmGeo = null;           // { bx, by, scale } do último quadro
+  var mmDrag = null;          // geometria congelada durante o arrasto no minimap
+  var mmBarH = 37;            // altura da barra de comandos (última medida visível)
+  var MM_PAD = 4;
+
+  function mmGeomOf(win){ // geometria de canvas (a de antes de maximizar, se maximizada)
+    var g = (win.classList.contains('maximized') && win._restore) ? win._restore : win.style;
+    return { x: parseFloat(g.left) || 0, y: parseFloat(g.top) || 0, w: parseFloat(g.width) || 0, h: parseFloat(g.height) || 0 };
+  }
+  function mmHost(url){ try { return new URL(url, location.href).hostname; } catch (e) { return ''; } }
+
+  // monta a miniatura de uma janela, conforme o que ela mostra
+  function mmBuildThumb(win){
+    var el = document.createElement('div');
+    el.className = 'mm-thumb';
+    var t = { el: el, kind: 'box', filled: true };
+    var slideImg = win.querySelector('.slide-img');
+    var vid = win.querySelector('video');
+    var img = win.querySelector('.polaroid-photo img');
+    var svgBox = win.querySelector('.slide-svg, .svg-content');
+    var ifr = win.querySelector('iframe');
+    if (win.classList.contains('slide-win')) el.style.background = win.style.background;
+    if (slideImg){
+      t.kind = 'image';
+      el.style.backgroundImage = slideImg.style.backgroundImage;
+    } else if (img){
+      t.kind = 'image';
+      el.style.backgroundImage = 'url("' + img.getAttribute('src').replace(/["\\]/g, '\\$&') + '")';
+    } else if (vid){
+      // um frame aleatório no meio do vídeo: um <video> pausado, levado a esse ponto (sem ler pixels,
+      // então funciona com vídeos de qualquer origem)
+      t.kind = 'video';
+      var v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'metadata';
+      v.addEventListener('loadedmetadata', function(){
+        if (isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration * (0.3 + Math.random() * 0.4);
+      });
+      v.src = vid.getAttribute('src');
+      el.appendChild(v);
+    } else if (svgBox){
+      t.kind = 'svg'; t.filled = false; t.src = svgBox; // o svg pode chegar depois (fetch): preenchido quando existir
+    } else if (ifr){
+      // conteúdo de outro site num iframe não pode ser fotografado pela página: bloco com título e domínio
+      t.kind = 'iframe';
+      var host = mmHost(ifr.getAttribute('src') || ifr.getAttribute('temp') || '');
+      el.innerHTML = '<div class="mm-label"></div>';
+      el.firstChild.textContent = win.dataset.name + (host && host !== win.dataset.name ? ' · ' + host : '');
+    } else {
+      el.innerHTML = '<div class="mm-label"></div>';
+      el.firstChild.textContent = win.dataset.name;
+    }
+    mmWorld.insertBefore(el, mmView);
+    return t;
+  }
+  function mmFillSvg(t){
+    var svgEl = t.src.querySelector('svg');
+    if (!svgEl) return;
+    var c = svgEl.cloneNode(true);
+    c.setAttribute('width', '100%'); c.setAttribute('height', '100%');
+    c.setAttribute('preserveAspectRatio', svgEl.getAttribute('preserveAspectRatio') || 'xMidYMid meet');
+    c.removeAttribute('id');
+    t.el.appendChild(c);
+    t.filled = true;
+  }
+
+  function updateMinimap(){
+    if (!mmEl) return;
+    var show = mmOn && maximizedCount === 0;
+    mmEl.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    var vw = viewport.clientWidth, vh = viewport.clientHeight;
+    // altura da barra de comandos: medida quando visível, guardada para quando não estiver
+    var barVisible = consoleMode === 'bar' && consoleBar.style.display !== 'none';
+    if (barVisible && consoleBar.offsetHeight) mmBarH = consoleBar.offsetHeight;
+    mmEl.style.bottom = 'calc(' + (barVisible ? 12 + mmBarH + 8 : 12) + 'px + env(safe-area-inset-bottom,0px))';
+
+    var list = windows.filter(function(w){ return !w._isWidget; });
+    // área vista na tela, em coordenadas do canvas
+    var v0 = screenToCanvas(0, 0), v1 = screenToCanvas(vw, vh);
+    var g;
+    if (mmDrag) g = mmDrag; // durante o arrasto a escala fica parada (senão o próprio retângulo a mexeria)
+    else {
+      var bx0 = v0.x, by0 = v0.y, bx1 = v1.x, by1 = v1.y;
+      list.forEach(function(w){
+        var r = mmGeomOf(w);
+        bx0 = Math.min(bx0, r.x); by0 = Math.min(by0, r.y);
+        bx1 = Math.max(bx1, r.x + r.w); by1 = Math.max(by1, r.y + r.h);
+      });
+      var bw = Math.max(1, bx1 - bx0), bh = Math.max(1, by1 - by0);
+      var maxW = vw * 0.7 - MM_PAD * 2, maxH = mmBarH * 2 - MM_PAD * 2;
+      var sc = Math.min(maxW / bw, maxH / bh);
+      g = { bx: bx0, by: by0, scale: sc, w: bw * sc, h: bh * sc };
+    }
+    mmGeo = g;
+    mmEl.style.width = (g.w + MM_PAD * 2) + 'px';
+    mmEl.style.height = (g.h + MM_PAD * 2) + 'px';
+
+    function place(el, x, y, w, h){
+      el.style.left = ((x - g.bx) * g.scale) + 'px';
+      el.style.top = ((y - g.by) * g.scale) + 'px';
+      el.style.width = Math.max(2, w * g.scale) + 'px';
+      el.style.height = Math.max(2, h * g.scale) + 'px';
+    }
+    var alive = new Set();
+    list.forEach(function(w){
+      alive.add(w);
+      var t = mmThumbs.get(w);
+      if (!t){ t = mmBuildThumb(w); mmThumbs.set(w, t); }
+      if (!t.filled && t.kind === 'svg') mmFillSvg(t);
+      var r = mmGeomOf(w);
+      place(t.el, r.x, r.y, r.w, r.h);
+      t.el.style.zIndex = parseInt(w.style.zIndex, 10) || 0;
+    });
+    mmThumbs.forEach(function(t, w){ if (!alive.has(w)){ t.el.remove(); mmThumbs.delete(w); } });
+    place(mmView, v0.x, v0.y, v1.x - v0.x, v1.y - v0.y);
+    mmView.style.zIndex = 2147483000;
+  }
+
+  // clicar ou arrastar no minimap leva a tela até aquele ponto (só no eixo X)
+  function mmPanTo(e){
+    var g = mmDrag || mmGeo;
+    if (!g) return;
+    var r = mmWorld.getBoundingClientRect();
+    var cx = g.bx + (e.clientX - r.left) / g.scale;
+    pan.x = viewport.clientWidth / (2 * zoom) - cx;
+    applyTransform();
+  }
+  mmEl.addEventListener('pointerdown', function(e){
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    mmDrag = mmGeo;
+    mmEl.setPointerCapture(e.pointerId);
+    mmPanTo(e);
+    inertiaBegin(e.clientX, e.clientY);
+  });
+  mmEl.addEventListener('pointermove', function(e){
+    if (!mmDrag) return;
+    mmPanTo(e);
+    inertiaTrack(e.clientX, e.clientY);
+  });
+  // ao soltar, se inertia() estiver ligado, o retângulo continua deslizando e vai freando
+  function mmEnd(e){
+    if (!mmDrag) return;
+    var sc = mmDrag.scale;
+    mmDrag = null;
+    if (e.type === 'pointerup') inertiaRelease(-1 / sc); else inertiaSamples = [];
+  }
+  mmEl.addEventListener('pointerup', mmEnd);
+  mmEl.addEventListener('pointercancel', mmEnd);
+  mmEl.addEventListener('wheel', function(e){
+    e.preventDefault();
+    var d = wheelDeltas(e);
+    if (Math.abs(d.x) > Math.abs(d.y)){ pan.x -= d.x / zoom; applyTransform(); } // horizontal: desloca; vertical: nada
+  }, { passive: false });
+
+  function minimap(){ mmOn = true; updateMinimap(); }
+  function nominimap(){ mmOn = false; updateMinimap(); }
+  window.minimap = minimap;
+  window.nominimap = nominimap;
 
   // ---- Ctrl+→ / Ctrl+←: centraliza a próxima / anterior janela da lista ----
   // (com uma janela maximizada, em vez de centralizar, troca a maximizada)
