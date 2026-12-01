@@ -30,3 +30,42 @@ setPosition("Mapa", "100%", "5%", "0%", "0%");
 inertia();
 lockall();
 nodev();
+
+
+window.addEventListener("message", receiveMessage, false);
+
+function receiveMessage(event){
+  if (event.data == "3") {
+        moveTo("Aprender a programar porquê?");
+    }
+    
+  if (event.data == "4") {
+        moveTo("Vibecoding");
+    }
+    
+  if (event.data == "5") {
+        moveTo("Aplicações");
+    }
+    
+  if (event.data == "6") {
+        moveTo("Começando");
+    }
+    
+  if (event.data == "7") {
+        moveTo("Omnicode");
+    }
+    
+  if (event.data == "8") {
+        moveTo("Editores");
+    }
+    
+  if (event.data == "9") {
+        moveTo("Variáveis");
+    }
+    
+  if (event.data == "10") {
+        moveTo("Operações Lógicas");
+  }
+
+
+}
