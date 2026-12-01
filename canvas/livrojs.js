@@ -1,3 +1,5 @@
+setZoom(.75);
+
 slide("https://omnidocs.vercel.app/livros/capas/javascript", "Capa", "#ba890a", "auto", "40%", "79%", "0%", "11%");
 
 slide("https://booklines.vercel.app/livros/javascript/js-prefacio.html?blink=Prefácio", "Prefácio", "#ffffff", "auto", "40%", "79%", "44%", "11%");
