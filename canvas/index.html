@@ -3450,7 +3450,11 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     var img = win.querySelector('.polaroid-photo img');
     var svgBox = win.querySelector('.slide-svg, .svg-content');
     var ifr = win.querySelector('iframe');
-    if (win.classList.contains('slide-win')) el.style.background = win.style.background;
+    // só a cor: o atalho "background" no estilo da miniatura zeraria o size/position/repeat das imagens
+    if (win.classList.contains('slide-win')) el.style.backgroundColor = win.style.backgroundColor || win.style.background;
+    el.style.backgroundRepeat = 'no-repeat';
+    el.style.backgroundSize = 'cover';
+    el.style.backgroundPosition = 'center center';
     if (slideImg){
       t.kind = 'image';
       el.style.backgroundImage = slideImg.style.backgroundImage;
