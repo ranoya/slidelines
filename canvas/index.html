@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -924,15 +925,48 @@ $_GET = [];
     pctRaf = requestAnimationFrame(function(){
       pctRaf = 0;
       applyTransform(); // o pan vertical fixo depende da altura da tela
-      windows.forEach(function(w){ if (w._isWidget) applyPctScreen(w); else applyPctTo(w); });
+      windows.forEach(function(w){
+        if (w._isWidget) applyPctScreen(w); else applyPctTo(w);
+        applyShape(w); // proporção e y "auto" depois do %: dependem do tamanho já recalculado
+        if (w._isWidget) clampWidget(w);
+      });
     });
   }
   window.addEventListener('resize', reflowPct);
   document.addEventListener('fullscreenchange', reflowPct);
   document.addEventListener('webkitfullscreenchange', reflowPct);
 
+  // ---- proporção ("16/9", "4/3", "35/100") em w ou h, e y "auto" (centralizada na vertical) ----
+  // a proporção é sempre largura/altura: em w, a largura sai da altura; em h, a altura sai da largura.
+  // Os dois vínculos são recalculados quando a tela muda de tamanho, como os valores em %.
+  var pendingShape = null;
+  function parseRatio(v){
+    if (typeof v !== 'string') return null;
+    var m = v.trim().match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+    if (!m) return null;
+    var a = parseFloat(m[1]), b = parseFloat(m[2]);
+    return (a > 0 && b > 0) ? { r: a / b, text: m[1] + '/' + m[2] } : null;
+  }
+  function isAutoY(v){ return typeof v === 'string' && v.trim().toLowerCase() === 'auto'; }
+  // aplica proporção e y "auto" sobre uma geometria (win.style ou win._restore)
+  function applyShapeTo(win, g){
+    if (win._ratio){
+      if (win._ratio.axis === 'w') g.width = Math.max(win._minW || 150, parseFloat(g.height) * win._ratio.r) + 'px';
+      else g.height = Math.max(win._minH || 110, parseFloat(g.width) / win._ratio.r) + 'px';
+    }
+    if (win._autoY){
+      // canvas: a linha y = 0 fica no meio da tela; widget: o meio da própria tela
+      g.top = (win._isWidget ? (viewport.clientHeight - parseFloat(g.height)) / 2 : -parseFloat(g.height) / 2) + 'px';
+    }
+  }
+  function applyShape(win){
+    if (!win._ratio && !win._autoY) return;
+    applyShapeTo(win, (win.classList.contains('maximized') && win._restore) ? win._restore : win.style);
+  }
+
   function resolvePosition(name, w, h, x, y, id){
     pendingPct = null;
+    pendingShape = null;
     var center = screenToCanvas(viewport.clientWidth/2, viewport.clientHeight/2);
     var noPosArgs = (w === undefined && h === undefined && x === undefined && y === undefined);
     var saved = noPosArgs ? loadWinState(name) : null;
@@ -945,12 +979,19 @@ $_GET = [];
     // sem w/h informado: no mínimo 65% da largura e 60% da altura da tela visível (no zoom atual)
     var defaultW = (viewport.clientWidth * 0.65) / zoom;
     var defaultH = (viewport.clientHeight * 0.6) / zoom;
-    return {
+    var pos = {
       left: (typeof rx === 'number' ? rx : center.x - defaultW/2 + (id%5)*20),
       top: (typeof ry === 'number' ? ry : center.y - defaultH/2 + (id%5)*20),
       width: (typeof rw === 'number' ? rw : defaultW),
       height: (typeof rh === 'number' ? rh : defaultH)
     };
+    var ratW = parseRatio(w), ratH = parseRatio(h), shape = {};
+    if (ratW && ratH) console.warn('proporção: w e h não podem ser proporções ao mesmo tempo; usando o tamanho padrão.');
+    else if (ratW){ shape.ratio = { axis: 'w', r: ratW.r, text: ratW.text }; pos.width = pos.height * ratW.r; }
+    else if (ratH){ shape.ratio = { axis: 'h', r: ratH.r, text: ratH.text }; pos.height = pos.width / ratH.r; }
+    if (isAutoY(y)){ shape.autoY = true; pos.top = -pos.height / 2; }
+    if (shape.ratio || shape.autoY) pendingShape = shape;
+    return pos;
   }
 
   function createWindowShell(name, pos, bodyHtml, permanent, noHeader){
@@ -1448,7 +1489,7 @@ $_GET = [];
   var HELP_HTML = `
 <h4>Como usar</h4>
 <p>Digite uma instrução JavaScript na barra de comando e pressione Enter. As funções abaixo também podem ser chamadas pelo console do navegador (DevTools). Para navegar, arraste o fundo vazio com o botão direito ou o do meio do mouse. O scroll age apenas quando o mouse está sobre o fundo, não sobre uma janela: a rolagem vertical (roda comum, dois dedos para cima/baixo no touchpad) dá zoom, e a rolagem horizontal (roda lateral, dois dedos para os lados no touchpad, ou Shift + roda) desloca o canvas para a esquerda ou para a direita. Num gesto inclinado vale o eixo predominante. Sobre o minimap, a rolagem horizontal também desloca o canvas.</p>
-<p>A ordem dos parâmetros de posição/tamanho é sempre <code>w, h, x, y</code> (largura, altura, x, y) — dá para informar só <code>w</code> e <code>h</code> e deixar <code>x, y</code> de fora. Cada um aceita um número (pixels do espaço do canvas) ou uma string terminada em <code>%</code> (porcentagem da tela visível no momento, ex.: <code>"50%"</code>, <code>"40%"</code>). Todos são sempre opcionais. Valores em <code>%</code> ficam ligados à tela: quando ela muda de tamanho, ou quando se entra ou sai da tela cheia, eles são recalculados, então uma janela criada com altura <code>"50%"</code> continua ocupando metade da altura da tela (no zoom em que foi criada). Mover a janela à mão desfaz o vínculo da posição, e redimensioná-la à mão desfaz o do tamanho; <code>setPosition</code> com <code>%</code> cria vínculos novos, e com número os substitui. O <code>savestate()</code> grava em <code>%</code> o que ainda está ligado à tela. Sem <code>w</code>/<code>h</code> informados (e sem nome já registrado), a janela nasce com pelo menos 65% da largura e 60% da altura da tela visível. Se uma janela é criada só com um nome já registrado (sem w, h, x, y), ela reabre na posição e no tamanho em que foi deixada. Valores explícitos têm prioridade sobre o registro.</p>
+<p>A ordem dos parâmetros de posição/tamanho é sempre <code>w, h, x, y</code> (largura, altura, x, y) — dá para informar só <code>w</code> e <code>h</code> e deixar <code>x, y</code> de fora. Cada um aceita um número (pixels do espaço do canvas) ou uma string terminada em <code>%</code> (porcentagem da tela visível no momento, ex.: <code>"50%"</code>, <code>"40%"</code>). Todos são sempre opcionais. Em <code>w</code> <b>ou</b> <code>h</code> (nunca nos dois) também se pode dar uma proporção largura/altura, como <code>"16/9"</code>, <code>"4/3"</code> ou <code>"35/100"</code>: a outra dimensão fica como foi dada e esta é calculada a partir dela (ex.: <code>slide(url, "Capa", null, null, "16/9", "70%")</code> tem 70% da altura da tela e a largura correspondente a 16:9). Em <code>y</code>, o valor <code>"auto"</code> centraliza a janela no eixo vertical do canvas (no meio da altura da tela). Proporção e <code>y</code> <code>"auto"</code> também são recalculados quando a tela muda de tamanho, e valem igualmente no <code>setPosition</code>. Redimensionar à mão desfaz a proporção (e o <code>"auto"</code>), e mover à mão desfaz o <code>"auto"</code>. Valores em <code>%</code> ficam ligados à tela: quando ela muda de tamanho, ou quando se entra ou sai da tela cheia, eles são recalculados, então uma janela criada com altura <code>"50%"</code> continua ocupando metade da altura da tela (no zoom em que foi criada). Mover a janela à mão desfaz o vínculo da posição, e redimensioná-la à mão desfaz o do tamanho; <code>setPosition</code> com <code>%</code> cria vínculos novos, e com número os substitui. O <code>savestate()</code> grava em <code>%</code> o que ainda está ligado à tela. Sem <code>w</code>/<code>h</code> informados (e sem nome já registrado), a janela nasce com pelo menos 65% da largura e 60% da altura da tela visível. Se uma janela é criada só com um nome já registrado (sem w, h, x, y), ela reabre na posição e no tamanho em que foi deixada. Valores explícitos têm prioridade sobre o registro.</p>
 <p>Ao maximizar uma janela, o zoom do ambiente é zerado para 100% antes dela ocupar a tela — assim o cabeçalho e os botões não ficam desproporcionais. Ao restaurar, o zoom volta exatamente ao valor de antes de maximizar.</p>
 <hr>
 <h4>Janelas</h4>
@@ -2753,6 +2794,9 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
 
   function wireWindow(win){
     win._pct = takePendingPct();
+    var shp = pendingShape; pendingShape = null;
+    win._ratio = shp && shp.ratio || null;
+    win._autoY = !!(shp && shp.autoY);
     var dragHandle = win.querySelector('.win-draghandle');
     var body = win.querySelector('.win-body');
     var resize = win.querySelector('.win-resize');
@@ -2833,6 +2877,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
         win.style.left = snapV(origLeft + dx) + 'px';
         win.style.top  = snapV(origTop + dy) + 'px';
         dropPct(win, ['x', 'y']); // movida à mão: a posição deixa de seguir a tela
+        win._autoY = false;
         if (win._isWidget) clampWidget(win);
       }
       function onUp(ev){
@@ -2892,6 +2937,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
         }
         win.style.height = newH + 'px';
         dropPct(win, fromLeft ? ['w', 'h', 'x'] : ['w', 'h']); // redimensionada à mão: o tamanho deixa de seguir a tela
+        win._ratio = null; win._autoY = false; // e deixa de seguir a proporção / a centralização vertical
         if (win._isWidget) clampWidget(win, true);
       }
       function onUp(ev){
@@ -3302,6 +3348,12 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
       return resolved;
     }
     var isWd = !!win._isWidget; // widget: valores em pixels de tela
+    // proporção em w ou h, e y "auto": tratados à parte (não são valores de pick)
+    var ratW = parseRatio(w), ratH = parseRatio(h), autoY = isAutoY(y);
+    if (ratW && ratH){ console.warn('setPosition: w e h não podem ser proporções ao mesmo tempo; ignorando as duas.'); }
+    if (ratW) w = null;
+    if (ratH) h = null;
+    if (autoY) y = null;
     var rw = pick(w, isWd ? resolveScreenVal(w, vw) : resolveDim(w, vw), 'w');
     var rh = pick(h, isWd ? resolveScreenVal(h, vh) : resolveDim(h, vh), 'h');
     var rx = pick(x, isWd ? resolveScreenVal(x, vw) : resolveCoord(x, true), 'x');
@@ -3324,6 +3376,13 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
       if (p !== null){ win[key] = win[key] || {}; win[key][t[0]] = { p: p, z: zoom, px: pan.x }; }
       else if (win[key]) delete win[key][t[0]];
     });
+    // proporção: nova proporção substitui a anterior; um número/% no eixo que seguia a proporção a desfaz
+    if (ratW && !ratH){ win._ratio = { axis: 'w', r: ratW.r, text: ratW.text }; if (win[key]) delete win[key].w; }
+    else if (ratH && !ratW){ win._ratio = { axis: 'h', r: ratH.r, text: ratH.text }; if (win[key]) delete win[key].h; }
+    else if (win._ratio && ((win._ratio.axis === 'w' && rw !== undefined) || (win._ratio.axis === 'h' && rh !== undefined))) win._ratio = null;
+    if (autoY){ win._autoY = true; if (win[key]) delete win[key].y; }
+    else if (ry !== undefined) win._autoY = false;
+    applyShapeTo(win, target);
     saveWinState(win);
     if (isWd) clampWidget(win);
     return win;
@@ -3905,6 +3964,8 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
           var Y = Math.round(parseFloat(geo.top));
           var pc = (!win._isWidget && win._pct) || {};
           var dims = [['w', W], ['h', H], ['x', X], ['y', Y]].map(function(t){
+            if (win._ratio && win._ratio.axis === t[0]) return JSON.stringify(win._ratio.text); // proporção
+            if (t[0] === 'y' && win._autoY) return '"auto"';
             return pc[t[0]] ? JSON.stringify(pc[t[0]].p + '%') : t[1]; // o que segue a tela continua em %
           });
           lines.push(parsed.fnName + '(' + lead.concat(dims).join(', ') + ');');
@@ -4400,3 +4461,4 @@ if (
 </script>
 </body>
 </html>
+
