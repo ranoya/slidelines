@@ -145,6 +145,13 @@ $_GET = [];
   .win-body::-webkit-scrollbar-button, .polaroid-caption::-webkit-scrollbar-button, #searchList::-webkit-scrollbar-button, .console-history::-webkit-scrollbar-button, .logc-list::-webkit-scrollbar-button{
     display:none; width:0; height:0;
   }
+  /* supertitle(): faixa sem borda/sombra/título que mostra os títulos das janelas visíveis, alinhados a elas */
+  .win.supertitle-frame{ background:var(--muted); border:none; box-shadow:none; border-radius:0; min-height:16px; }
+  .supertitle-content{ position:absolute; inset:0; overflow:hidden; }
+  .supertitle-label{
+    position:absolute; left:0; top:0; color:var(--bg); font-size:13px; font-weight:600; line-height:18px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; box-sizing:border-box;
+  }
   /* minimap(): miniatura do canvas na parte de baixo da tela */
   #minimap{
     position:fixed; left:50%; transform:translateX(-50%); z-index:9998; display:none;
@@ -1355,6 +1362,88 @@ $_GET = [];
   }
   window.slide = slide;
 
+  // ---- supertitle(título, w, h, x, y): faixa com os títulos das janelas visíveis, cada um na mesma
+  // coordenada X (na tela) em que a sua janela está agora. Acompanha o pan, o zoom e também funciona como widget.
+  var supertitles = [];
+  function supertitle(titulo, w, h, x, y){
+    var id = idSeq++;
+    var name = titulo || ('Supertitle ' + id);
+    if (w === undefined && h === undefined && x === undefined && y === undefined && !loadWinState(name)){
+      w = '80%'; h = 44; // sem tamanho informado: uma faixa larga e baixa, em vez do padrão das janelas
+    }
+    var pos = resolvePosition(name, w, h, x, y, id);
+    var win = document.createElement('div');
+    win.className = 'win supertitle-frame';
+    win.dataset.name = name;
+    win.style.left = pos.left + 'px'; win.style.top = pos.top + 'px';
+    win.style.width = pos.width + 'px'; win.style.height = pos.height + 'px';
+    win.style.zIndex = ++zTop;
+    win._minH = 16; // a faixa pode ser bem mais baixa que o mínimo das outras janelas
+    // sem cabeçalho e sem botões: a própria faixa é a área de arrastar; a alça do canto redimensiona
+    win.innerHTML = '<div class="supertitle-content win-draghandle"></div><div class="win-resize"></div>';
+    canvas.appendChild(win);
+    windows.push(win);
+    wireWindow(win);
+    win._stLabels = new Map();
+    supertitles.push(win);
+    return win;
+  }
+  window.supertitle = supertitle;
+
+  function updateSupertitles(){
+    if (!supertitles.length) return;
+    supertitles = supertitles.filter(function(st){ return st.isConnected; });
+    var vw = viewport.clientWidth, vh = viewport.clientHeight;
+    supertitles.forEach(function(st){
+      // como widget, a faixa fica por cima de tudo: some enquanto houver uma janela maximizada
+      var hide = !!st._isWidget && maximizedCount > 0;
+      st.style.display = hide ? 'none' : '';
+      if (hide) return;
+      var box = st.querySelector('.supertitle-content');
+      var br = st.getBoundingClientRect();
+      if (!st.offsetWidth || br.width <= 0){ return; }
+      var k = br.width / st.offsetWidth; // escala da faixa na tela (o zoom, se estiver no canvas; 1 como widget)
+      var localH = st.offsetHeight;
+      // janelas visíveis na tela (menos as próprias faixas de títulos)
+      var vis = [];
+      windows.forEach(function(w){
+        if (w === st || w.classList.contains('supertitle-frame')) return;
+        var r = w.getBoundingClientRect();
+        if (r.right <= 0 || r.left >= vw || r.bottom <= 0 || r.top >= vh) return;
+        vis.push({ win: w, left: (r.left - br.left) / k, width: r.width / k });
+      });
+      vis.sort(function(a, b){ return a.left - b.left; });
+      // janelas que se sobrepõem na horizontal ganham linhas diferentes, pra os títulos não se cobrirem
+      var rowEnds = [], ROW = Math.min(20, localH), LINE = Math.min(18, localH);
+      vis.forEach(function(v){
+        var r = 0;
+        while (r < rowEnds.length && rowEnds[r] > v.left - 4) r++;
+        rowEnds[r] = v.left + v.width;
+        v.row = r;
+      });
+      var top0 = Math.max(0, (localH - rowEnds.length * ROW) / 2 + (ROW - LINE) / 2);
+      var alive = new Set();
+      vis.forEach(function(v){
+        alive.add(v.win);
+        var el = st._stLabels.get(v.win);
+        if (!el){
+          el = document.createElement('div');
+          el.className = 'supertitle-label';
+          box.appendChild(el);
+          st._stLabels.set(v.win, el);
+        }
+        if (el.textContent !== v.win.dataset.name) el.textContent = v.win.dataset.name;
+        // janela entrando/saindo pela esquerda da faixa: o título fica preso na borda enquanto houver janela ali
+        var lx = v.left, lw = v.width;
+        if (lx < 0 && lx + lw > 0){ lw += lx; lx = 0; }
+        el.style.transform = 'translate(' + lx + 'px, ' + (top0 + v.row * ROW) + 'px)';
+        el.style.maxWidth = Math.max(0, lw) + 'px';
+        el.style.lineHeight = LINE + 'px';
+      });
+      st._stLabels.forEach(function(el, w){ if (!alive.has(w)){ el.remove(); st._stLabels.delete(w); } });
+    });
+  }
+
   // ---- ajuda ----
   var HELP_HTML = `
 <h4>Como usar</h4>
@@ -1382,6 +1471,11 @@ $_GET = [];
 <p>Janela de slide: sem barra de título, sem aba lateral e sem moldura, só a borda simples e a sombra das janelas comuns. Não tem botões nem alça de redimensionar e não se arrasta com o mouse: é posicionada por código (<code>w, h, x, y</code>, <code>setPosition</code>, <code>moveTo</code>) e fechada com <code>remove(título)</code>. Sem título, usa "Slide N".</p>
 <p><code>corDeFundo</code> é qualquer cor CSS (ex.: <code>"rgba(255, 255, 255, 1)"</code>) e pinta o fundo da janela; sem ela, vale a cor da barra de título das janelas comuns no tema atual.</p>
 <p><code>tipo</code> decide como a url é carregada. Sem tipo, ou com <code>"auto"</code>/<code>null</code>, vale a extensão da url: <code>.svg</code> é buscado por <code>fetch</code> e o código entra na janela, como na <code>svg()</code> (sujeito às regras de CORS); imagens (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code>, <code>.webp</code>, <code>.avif</code>, <code>.bmp</code>, <code>.ico</code>, <code>.apng</code>) entram como fundo de um bloco que ocupa a janela, centralizadas e cobrindo toda a área (<code>background-size: cover</code>); vídeos (<code>.mp4</code>, <code>.webm</code>) entram numa tag <code>&lt;video&gt;</code> com os controles nativos, inteiros na janela; qualquer outra url vira um <code>&lt;iframe frameborder="0"&gt;</code>, com o mesmo carregamento preguiçoso da <code>newframe</code>. Com tipo <code>"svg"</code>, <code>"jpg"</code>, <code>"jpeg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code> (e também os demais formatos de imagem da lista, ou <code>"iframe"</code>), a interpretação é forçada, mesmo que a url não termine com essa extensão.</p>
+<hr>
+<h4>Faixa de títulos</h4>
+<code class="sig">supertitle(título, w, h, x, y)</code>
+<p>Cria uma faixa retangular sem sombra, sem bordas e sem barra de título, com o fundo na cor <code>--muted</code> do tema. Dentro dela aparecem os títulos das janelas que estão visíveis na tela, cada um na mesma coordenada X em que a sua janela está naquele momento (alinhado à borda esquerda da janela e cortado na largura dela; se a janela começa antes da borda esquerda da faixa, o título fica preso nessa borda enquanto a janela ainda passar por ali). Conforme o canvas se desloca ou o zoom muda, os títulos se deslocam dentro da faixa acompanhando as janelas, e somem quando a janela sai da tela. O texto usa a cor <code>--bg</code> do tema. Janelas que se sobrepõem na horizontal têm os títulos em linhas diferentes, para não se cobrirem. Outras faixas de títulos não entram na lista.</p>
+<p>A faixa se arrasta por ela mesma e se redimensiona pela alça do canto; fecha com <code>remove(título)</code>. Sem <code>w, h, x, y</code> (e sem posição registrada), nasce com 80% da largura da tela e 44 de altura, centralizada. A altura mínima é 16 (menor que a das outras janelas). Convertida em <code>widget()</code>, fica fixa na tela e os títulos continuam acompanhando a posição das janelas; nesse modo, ela some enquanto houver uma janela maximizada e volta ao restaurar. Sem título, usa "Supertitle N".</p>
 <hr>
 <h4>Minimap</h4>
 <p>Na parte de baixo da tela fica um minimap: uma miniatura de todas as janelas do canvas, na posição e no tamanho relativos que têm, e um retângulo vazado na cor de destaque que mostra exatamente a parte do canvas que está na tela. Ele ocupa no máximo 70% da largura da tela e no máximo 2 vezes a altura da barra de comandos, e se ajusta para caber o conjunto de janelas e a área vista. Fica logo acima da barra de comandos quando ela está visível, e na altura dela quando ela não está (<code>nodev()</code>, <code>superdevmode()</code> ou <code>floatdevmode()</code>). Some enquanto há uma janela maximizada. Widgets não aparecem nele.</p>
@@ -2642,6 +2736,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     updateDataLinks();
     checkLazyFrames();
     pollState();
+    updateSupertitles();
     // o navegador pode rolar sozinho a área do canvas (foco num campo, âncora de um site embutido...),
     // deslocando tudo na vertical por fora do pan: aqui essa rolagem é desfeita a cada quadro
     if (viewport.scrollTop || viewport.scrollLeft){ viewport.scrollTop = 0; viewport.scrollLeft = 0; }
@@ -3726,7 +3821,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     newwindow: 1, newpermawindow: 1, newdoc: 1, newpermadoc: 1, newsdoc: 1, newpermasdoc: 1,
     newframe: 2, newpermaframe: 2, newidoc: 2, newpermaidoc: 2, newsidoc: 2, newpermasidoc: 2,
     run: 3, permarun: 3, rundoc: 3, runpermadoc: 3, runsdoc: 3, runpermasdoc: 3,
-    polaroid: 3, svg: 2, html: 2, slide: 4, openconsole: 0, state: 0
+    polaroid: 3, svg: 2, html: 2, slide: 4, supertitle: 1, openconsole: 0, state: 0
   };
 
   // separa "fnName(...)" em nome + texto bruto dos argumentos, só se o comando for ESSA chamada pura
@@ -4301,4 +4396,3 @@ if (
 </script>
 </body>
 </html>
-
