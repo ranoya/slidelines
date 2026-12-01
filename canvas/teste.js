@@ -18,3 +18,5 @@ inertia();
 
 lockall();
 
+setTheme("light");
+
