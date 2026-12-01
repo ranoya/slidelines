@@ -23,31 +23,33 @@ if (window.innerWidth > 600) {
 
     slide("https://booklines.vercel.app/livros/javascript/js-variaveis.html?blink=Variáveis%20e%20constantes", "Variáveis", "#ffffff", "auto", "40%", "79%", "466%", "11%");
 
-    slide("https://omnicode.vercel.app/?preview=100&nopoe=true&minial=true&nostatus=true&noconsole=true&bgcolor=f3f3f3&gutcolor=f3f3f3&bordercolor=f3f3f3&lang=p5&file=https://booklines.vercel.app/assets/codigosp5/arte_quadrados.js", "Mandala 1", "#f3f3f3", "auto", "40%", "79%", "510%", "11%");
+    slide("https://omnicode.vercel.app/?preview=100&nopoe=true&minial=true&nostatus=true&noconsole=true&bgcolor=f3f3f3&gutcolor=f3f3f3&bordercolor=f3f3f3&lang=p5&file=https://booklines.vercel.app/assets/codigosp5/arte_quadrados.js", "Mandala 1", "#aaaaaa", "auto", "40%", "79%", "510%", "11%");
 
   slide("https://booklines.vercel.app/livros/javascript/js-operacoes.html?blink=Operações%20aritméticas%20e%20lógicas", "Operações Lógicas", "#ffffff", "auto", "40%", "79%", "554%", "11%");
   
-  slide("https://booklines.vercel.app/livros/javascript/js-condicionais.html?blink=Condicionais", "Condicionais", "#ffffff", "auto", "40%", "79%", "596%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-condicionais.html?blink=Condicionais", "Condicionais", "#ffffff", "auto", "40%", "79%", "598%", "11%");
 
-  slide("https://booklines.vercel.app/livros/javascript/js-loops.html?blink=Loops", "Loops", "#ffffff", "auto", "40%", "79%", "640%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-loops.html?blink=Loops", "Loops", "#ffffff", "auto", "40%", "79%", "642%", "11%");
 
-  slide("https://booklines.vercel.app/livros/javascript/js-funcoes.html?blink=Funções", "Funções", "#ffffff", "auto", "40%", "79%", "684%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-funcoes.html?blink=Funções", "Funções", "#ffffff", "auto", "40%", "79%", "686%", "11%");
+
+  slide("https://omnicode.vercel.app/?preview=100&nopoe=true&minial=true&nostatus=true&noconsole=true&bgcolor=f3f3f3&gutcolor=f3f3f3&bordercolor=f3f3f3&lang=p5&file=https://booklines.vercel.app/assets/codigosp5/exemplo-livroJSD_SE.js", "Mandala 2", "#aaaaaa", "auto", "40%", "79%", "730%", "11%");
   
-  slide("https://booklines.vercel.app/livros/javascript/js-arrays.html?blink=Arrays", "Arrays", "#ffffff", "auto", "40%", "79%", "728%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-arrays.html?blink=Arrays", "Arrays", "#ffffff", "auto", "40%", "79%", "774%", "11%");
 
-  slide("https://booklines.vercel.app/livros/javascript/js-arrayfunctions.html?blink=Funções%20das%20Arrays", "Funções de Arrays", "#ffffff", "auto", "40%", "79%", "772%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-arrayfunctions.html?blink=Funções%20das%20Arrays", "Funções de Arrays", "#ffffff", "auto", "40%", "79%", "818%", "11%");
 
-  slide("https://booklines.vercel.app/livros/javascript/js-dom.html?blink=Document%20Object%20Model", "DOM", "#ffffff", "auto", "40%", "79%", "816%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-dom.html?blink=Document%20Object%20Model", "DOM", "#ffffff", "auto", "40%", "79%", "862%", "11%");
 
-  slide("https://booklines.vercel.app/livros/javascript/js-svg.html?blink=SVG", "SVG", "#ffffff", "auto", "40%", "79%", "860%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-svg.html?blink=SVG", "SVG", "#ffffff", "auto", "40%", "79%", "906%", "11%");
 
-  slide("https://booklines.vercel.app/livros/javascript/js-datavis.html?blink=Dataviz", "Dataviz", "#ffffff", "auto", "40%", "79%", "904%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-datavis.html?blink=Dataviz", "Dataviz", "#ffffff", "auto", "40%", "79%", "950%", "11%");
 
-  slide("https://booklines.vercel.app/livros/javascript/js-objetos.html?blink=Objetos", "Objetos", "#ffffff", "auto", "40%", "79%", "948%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-objetos.html?blink=Objetos", "Objetos", "#ffffff", "auto", "40%", "79%", "994%", "11%");
 
-  slide("https://booklines.vercel.app/livros/javascript/js-poo0.html?blink=Programação%20Orientada%20a%20Objetos", "Programação Orientada a Objetos 1", "#ffffff", "auto", "40%", "79%", "992%", "11%");
+  slide("https://booklines.vercel.app/livros/javascript/js-poo0.html?blink=Programação%20Orientada%20a%20Objetos", "Programação Orientada a Objetos 1", "#ffffff", "auto", "40%", "79%", "1038%", "11%");
 
-  slide("https://slidelines.vercel.app/level/?s=start&filtra=observable&allblocks=true&timeheight=100&followbg=true&file=https://docs.google.com/spreadsheets/d/1Hja-7ozKTpcfhVX9sc3FkDH-NLj_RXllFIDTO8EIFV0/edit?gid=1355216689#gid=1355216689&theme=https://slidelines.vercel.app/styles/leveloptmizednormal.css", "Processo de mudança para POO", "#aaaaaa", "auto", "90%", "79%", "1036%", "11%");
+  slide("https://slidelines.vercel.app/level/?s=start&filtra=observable&allblocks=true&timeheight=100&followbg=true&file=https://docs.google.com/spreadsheets/d/1Hja-7ozKTpcfhVX9sc3FkDH-NLj_RXllFIDTO8EIFV0/edit?gid=1355216689#gid=1355216689&theme=https://slidelines.vercel.app/styles/leveloptmizednormal.css", "Processo de mudança para POO", "#aaaaaa", "auto", "90%", "79%", "1082%", "11%");
     
 } else {
 
