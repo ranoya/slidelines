@@ -692,10 +692,11 @@ $_GET = [];
   var maximizedCount = 0;
   var maxSeq = 0; // ordem de maximização: a PRIMEIRA janela maximizada é a que guarda o zoom original
   var consoleMode = 'bar'; // 'bar' (barra original), 'window' (superdevmode) ou 'hidden' (nodev)
+  var controlsOn = true; // nocontrols() / activecontrols(): a barra de zoom, lupa, tela cheia etc.
   function updateUIVisibility(){
     var hide = maximizedCount > 0;
     consoleBar.style.display = (hide || consoleMode !== 'bar') ? 'none' : '';
-    viewControls.style.display = hide ? 'none' : '';
+    viewControls.style.display = (hide || !controlsOn) ? 'none' : '';
   }
 
   var pan = {x:0, y:0};
@@ -1475,8 +1476,9 @@ $_GET = [];
         }
         if (el.textContent !== v.win.dataset.name) el.textContent = v.win.dataset.name;
         // janela entrando/saindo pela esquerda da faixa: o título fica preso na borda enquanto houver janela ali
-        var lx = v.left, lw = v.width;
-        if (lx < 0 && lx + lw > 0){ lw += lx; lx = 0; }
+        // (com pelo menos 20 px de margem da borda esquerda)
+        var ST_MARGIN = 20, lx = v.left, lw = v.width;
+        if (lx < ST_MARGIN && lx + lw > ST_MARGIN){ lw -= (ST_MARGIN - lx); lx = ST_MARGIN; }
         el.style.transform = 'translate(' + lx + 'px, ' + (top0 + v.row * ROW) + 'px)';
         el.style.maxWidth = Math.max(0, lw) + 'px';
         el.style.lineHeight = LINE + 'px';
@@ -1515,7 +1517,7 @@ $_GET = [];
 <hr>
 <h4>Faixa de títulos</h4>
 <code class="sig">supertitle(título, w, h, x, y)</code>
-<p>Cria uma faixa retangular sem sombra, sem bordas e sem barra de título, com o fundo na cor <code>--muted</code> do tema. Dentro dela aparecem os títulos das janelas que estão visíveis na tela, cada um na mesma coordenada X em que a sua janela está naquele momento (alinhado à borda esquerda da janela e cortado na largura dela; se a janela começa antes da borda esquerda da faixa, o título fica preso nessa borda enquanto a janela ainda passar por ali). Conforme o canvas se desloca ou o zoom muda, os títulos se deslocam dentro da faixa acompanhando as janelas, e somem quando a janela sai da tela. O texto usa a cor <code>--bg</code> do tema. Janelas que se sobrepõem na horizontal têm os títulos em linhas diferentes, para não se cobrirem. Outras faixas de títulos não entram na lista.</p>
+<p>Cria uma faixa retangular sem sombra, sem bordas e sem barra de título, com o fundo na cor <code>--muted</code> do tema. Dentro dela aparecem os títulos das janelas que estão visíveis na tela, cada um na mesma coordenada X em que a sua janela está naquele momento (alinhado à borda esquerda da janela e cortado na largura dela; se a janela começa antes da borda esquerda da faixa, o título fica preso a 20 pixels dessa borda enquanto a janela ainda passar por ali). Conforme o canvas se desloca ou o zoom muda, os títulos se deslocam dentro da faixa acompanhando as janelas, e somem quando a janela sai da tela. O texto usa a cor <code>--bg</code> do tema. Janelas que se sobrepõem na horizontal têm os títulos em linhas diferentes, para não se cobrirem. Outras faixas de títulos não entram na lista.</p>
 <p>A faixa se arrasta por ela mesma e se redimensiona pela alça do canto; fecha com <code>remove(título)</code>. Sem <code>w, h, x, y</code> (e sem posição registrada), nasce com 80% da largura da tela e 44 de altura, centralizada. A altura mínima é 16 (menor que a das outras janelas). Convertida em <code>widget()</code>, fica fixa na tela e os títulos continuam acompanhando a posição das janelas; nesse modo, ela some enquanto houver uma janela maximizada e volta ao restaurar. Sem título, usa "Supertitle N".</p>
 <hr>
 <h4>Minimap</h4>
@@ -1650,6 +1652,10 @@ maximizada, vale para o tamanho/posição que ela recupera ao restaurar.</p>
 <h4>Embutir / integrar</h4>
 <code class="sig">centerControls()</code>
 <p>Move o bloco de controles (lupa, zoom, centralizar, tela cheia) e o painel de busca para o centro vertical da tela, em vez do canto inferior direito.</p>
+<code class="sig">nocontrols()</code>
+<p>Esconde a barra de controles (lupa, zoom, centralizar, tilt, tela cheia), e fecha o painel da lupa se estiver aberto. Os atalhos e as funções continuam funcionando; só a barra sai da tela.</p>
+<code class="sig">activecontrols()</code>
+<p>Traz a barra de controles de volta (ela continua sumindo enquanto houver janela maximizada, como antes).</p>
 <code class="sig">bottomControls()</code>
 <p>Devolve o bloco de controles e o painel de busca para a posição padrão, no canto inferior direito.</p>
 <code class="sig">setTransparentBackground()</code>
@@ -3225,6 +3231,19 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
   function centerControls(){ document.body.classList.add('controls-centered'); }
   function bottomControls(){ document.body.classList.remove('controls-centered'); }
   window.centerControls = centerControls; // pode ser chamado pelo console do navegador também
+
+  // ---- esconder / mostrar a barra de controles (lupa, zoom, centralizar, tilt, tela cheia) ----
+  function nocontrols(){
+    controlsOn = false;
+    searchPanel.classList.remove('open'); // o painel da lupa sai junto
+    updateUIVisibility();
+  }
+  function activecontrols(){
+    controlsOn = true;
+    updateUIVisibility();
+  }
+  window.nocontrols = nocontrols;
+  window.activecontrols = activecontrols;
   window.bottomControls = bottomControls;
 
   // ---- fundo transparente (útil para embutir o Canvas Infinito sobre outra interface) ----
