@@ -22,8 +22,8 @@ slide("https://omnicode.vercel.app/?preview=100&nopoe=true&minial=true&nostatus=
 
 slide("https://booklines.vercel.app/livros/javascript/js-operacoes.html?blink=Operações%20aritméticas%20e%20lógicas", "Operações Lógicas", "#ffffff", "auto", "40%", "79%", "554%", "11%");
 
-setTheme("Solarized Light");
-setBackground("#dddddd");
+setTheme("Tokyo Night Light");
+setBackground("#f5e3d3");
 supertitle("Mapa");
 widget("Mapa");
 setPosition("Mapa", "100%", "5%", "0%", "0%");
