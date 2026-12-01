@@ -1,4 +1,4 @@
-setZoom(.75);
+setZoom(.85);
 
 slide("https://omnidocs.vercel.app/livros/capas/javascript", "Capa", "#ba890a", "auto", "40%", "79%", "0%", "11%");
 
