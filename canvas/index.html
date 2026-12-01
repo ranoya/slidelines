@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -1407,9 +1406,12 @@ $_GET = [];
   // ---- supertitle(título, w, h, x, y): faixa com os títulos das janelas visíveis, cada um na mesma
   // coordenada X (na tela) em que a sua janela está agora. Acompanha o pan, o zoom e também funciona como widget.
   var supertitles = [];
-  function supertitle(titulo, w, h, x, y){
+  function supertitle(titulo, w, h, x, y){ return makeTitleBand('Supertitle', false, titulo, w, h, x, y); }
+  // slidestitle(): a mesma faixa, mas só com os títulos das janelas criadas por slide()
+  function slidestitle(titulo, w, h, x, y){ return makeTitleBand('Slidestitle', true, titulo, w, h, x, y); }
+  function makeTitleBand(label, slidesOnly, titulo, w, h, x, y){
     var id = idSeq++;
-    var name = titulo || ('Supertitle ' + id);
+    var name = titulo || (label + ' ' + id);
     if (w === undefined && h === undefined && x === undefined && y === undefined && !loadWinState(name)){
       w = '80%'; h = 44; // sem tamanho informado: uma faixa larga e baixa, em vez do padrão das janelas
     }
@@ -1427,10 +1429,12 @@ $_GET = [];
     windows.push(win);
     wireWindow(win);
     win._stLabels = new Map();
+    win._stSlidesOnly = slidesOnly;
     supertitles.push(win);
     return win;
   }
   window.supertitle = supertitle;
+  window.slidestitle = slidestitle;
 
   function updateSupertitles(){
     if (!supertitles.length) return;
@@ -1450,6 +1454,7 @@ $_GET = [];
       var vis = [];
       windows.forEach(function(w){
         if (w === st || w.classList.contains('supertitle-frame')) return;
+        if (st._stSlidesOnly && !w.classList.contains('slide-win')) return; // slidestitle(): só janelas de slide()
         var r = w.getBoundingClientRect();
         if (r.right <= 0 || r.left >= vw || r.bottom <= 0 || r.top >= vh) return;
         vis.push({ win: w, left: (r.left - br.left) / k, width: r.width / k });
@@ -1519,6 +1524,8 @@ $_GET = [];
 <code class="sig">supertitle(título, w, h, x, y)</code>
 <p>Cria uma faixa retangular sem sombra, sem bordas e sem barra de título, com o fundo na cor <code>--muted</code> do tema. Dentro dela aparecem os títulos das janelas que estão visíveis na tela, cada um na mesma coordenada X em que a sua janela está naquele momento (alinhado à borda esquerda da janela e cortado na largura dela; se a janela começa antes da borda esquerda da faixa, o título fica preso a 20 pixels dessa borda enquanto a janela ainda passar por ali). Conforme o canvas se desloca ou o zoom muda, os títulos se deslocam dentro da faixa acompanhando as janelas, e somem quando a janela sai da tela. O texto usa a cor <code>--bg</code> do tema. Janelas que se sobrepõem na horizontal têm os títulos em linhas diferentes, para não se cobrirem. Outras faixas de títulos não entram na lista.</p>
 <p>A faixa se arrasta por ela mesma e se redimensiona pela alça do canto; fecha com <code>remove(título)</code>. Sem <code>w, h, x, y</code> (e sem posição registrada), nasce com 80% da largura da tela e 44 de altura, centralizada. A altura mínima é 16 (menor que a das outras janelas). Convertida em <code>widget()</code>, fica fixa na tela e os títulos continuam acompanhando a posição das janelas; nesse modo, ela some enquanto houver uma janela maximizada e volta ao restaurar. Sem título, usa "Supertitle N".</p>
+<code class="sig">slidestitle(título, w, h, x, y)</code>
+<p>Igual à <code>supertitle()</code> em tudo (aparência, cores, acompanhamento das janelas, margem de 20 pixels, altura mínima, widget), mas só mostra os títulos das janelas criadas com <code>slide()</code>; as demais janelas ficam de fora. Sem título, usa "Slidestitle N".</p>
 <hr>
 <h4>Minimap</h4>
 <p>Na parte de baixo da tela fica um minimap: uma miniatura de todas as janelas do canvas, na posição e no tamanho relativos que têm, e um retângulo vazado na cor de destaque que mostra exatamente a parte do canvas que está na tela. Ele ocupa no máximo 70% da largura da tela e no máximo 2 vezes a altura da barra de comandos, e se ajusta para caber o conjunto de janelas e a área vista. Fica logo acima da barra de comandos quando ela está visível, e na altura dela quando ela não está (<code>nodev()</code>, <code>superdevmode()</code> ou <code>floatdevmode()</code>). Some enquanto há uma janela maximizada. Widgets não aparecem nele.</p>
@@ -3903,7 +3910,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     newwindow: 1, newpermawindow: 1, newdoc: 1, newpermadoc: 1, newsdoc: 1, newpermasdoc: 1,
     newframe: 2, newpermaframe: 2, newidoc: 2, newpermaidoc: 2, newsidoc: 2, newpermasidoc: 2,
     run: 3, permarun: 3, rundoc: 3, runpermadoc: 3, runsdoc: 3, runpermasdoc: 3,
-    polaroid: 3, svg: 2, html: 2, slide: 4, supertitle: 1, openconsole: 0, state: 0
+    polaroid: 3, svg: 2, html: 2, slide: 4, supertitle: 1, slidestitle: 1, openconsole: 0, state: 0
   };
 
   // separa "fnName(...)" em nome + texto bruto dos argumentos, só se o comando for ESSA chamada pura
@@ -4480,4 +4487,3 @@ if (
 </script>
 </body>
 </html>
-
