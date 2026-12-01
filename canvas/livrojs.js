@@ -31,7 +31,7 @@ if (window.innerWidth > 600) {
 
     slide("https://omnidocs.vercel.app/livros/capas/javascript", "Capa", "#ba890a", "auto", "90%", "79%", "0%", "11%");
 
-    slide("https://booklines.vercel.app/livros/javascript/js-prefacio.html?blink=Prefácio", "Prefácio", "#ffffff", "auto", "90%", "79%", "100", "11%");
+    slide("https://booklines.vercel.app/livros/javascript/js-prefacio.html?blink=Prefácio", "Prefácio", "#ffffff", "auto", "90%", "79%", "100%", "11%");
 
     slide("https://booklines.vercel.app/livros/javascript/js-sumario.html?blink=Índice", "Sumário", "#ffffff", "auto", "90%", "79%", "200%", "11%");
 
