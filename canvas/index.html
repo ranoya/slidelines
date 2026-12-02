@@ -226,7 +226,7 @@ $_GET = [];
   .win.svg-frame{ background:transparent; border:none; box-shadow:none; }
   .svg-body{ background:transparent; padding:0; }
   /* block(): igual à html(), mas sem tamanho mínimo (pode chegar a 1 pixel) */
-  .win.block-frame{ min-width:0; min-height:0; }
+  .win.block-frame{ min-width:0; min-height:0; border-radius:0; }
   .svg-content{ width:100%; height:100%; }
   .svg-content svg{ display:block; width:100%; height:100%; }
   #console{
@@ -1605,7 +1605,7 @@ em vez de "SVG 1", "SVG 2"... (a numeração é a mesma sequência de janelas, c
 conteúdo entra como HTML, qualquer HTML funciona, não só SVG; já a busca por <code>fetch</code> continua valendo
 apenas para URLs terminadas em <code>.svg</code>, como na <code>svg()</code>.</p>
 <code class="sig">block(string, título, w, h, x, y)</code>
-<p>Exatamente igual à <code>html()</code>, mas sem nenhum tamanho mínimo: a janela pode ficar com até 1 pixel de largura ou de altura, seja ao ser criada, pelo <code>setPosition</code>, pelos valores em <code>%</code>/proporção ou redimensionando à mão. Sem título, usa "Block 1", "Block 2"... Numa janela muito pequena a alça de redimensionar fica cortada, então o tamanho é mais fácil de ajustar por código.</p>
+<p>Exatamente igual à <code>html()</code>, mas com cantos retos (sem arredondamento) e sem nenhum tamanho mínimo: a janela pode ficar com até 1 pixel de largura ou de altura, seja ao ser criada, pelo <code>setPosition</code>, pelos valores em <code>%</code>/proporção ou redimensionando à mão. Sem título, usa "Block 1", "Block 2"... Numa janela muito pequena a alça de redimensionar fica cortada, então o tamanho é mais fácil de ajustar por código.</p>
 <hr>
 <h4>Conexões</h4>
 <code class="sig">connect(nomeA, nomeB)</code>
