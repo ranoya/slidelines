@@ -18,3 +18,14 @@ autoparallax(["https://omnifolio.vercel.app/omnifiles/tameemsankari_overengeneer
     "https://omnifolio.vercel.app/omnifiles/poster_vitrium_opus.jpg"], "Referêncas", "#ff00ff", null, "2%");
 
 bump();
+
+infocus = function(t){
+    if (t === "Referências 3") {
+        setBackground("#000000");
+    } else if (t === "Referências 5") {
+        setBackground("https://omnifolio.vercel.app/omnifiles/creativecomputing_1982_listing.jpeg");
+    } else if (t === "Referências 6") {
+        setBackground("#ff00ff");
+    } 
+  else setBackground();
+}

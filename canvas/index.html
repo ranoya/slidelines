@@ -359,6 +359,9 @@ $_GET = [];
   body.controls-centered #viewControls{ top:50%; bottom:auto; transform:translateY(-50%); }
   body.controls-centered #searchPanel{ top:50%; bottom:auto; transform:translateY(-50%); }
   body.bg-transparent, body.bg-transparent html{ background:transparent !important; }
+  /* setBackground(vídeo): ocupa toda a tela, atrás do canvas, sem controles */
+  #bgVideo{ position:fixed; inset:0; width:100%; height:100%; object-fit:cover; z-index:-1; pointer-events:none; display:block; }
+  body.bg-transparent #bgVideo{ display:none; }
   /* janela do console (superdevmode): histórico rolável + linha de entrada */
   .console-body{
     display:flex; flex-direction:column; overflow:hidden;
@@ -1447,6 +1450,17 @@ $_GET = [];
     } else if (kind === 'iframe'){
       registerLazyFrame(win.querySelector('iframe[temp]'));
     }
+    if (kind !== 'iframe'){
+      // imagem, vídeo ou svg: o botão direito e o do meio arrastam o canvas por cima do slide, como no fundo
+      // (num site isso não é possível: o iframe fica com os cliques)
+      var sb = win.querySelector('.slide-body');
+      sb.addEventListener('mousedown', function(e){ if (e.button === 1) e.preventDefault(); }); // sem autoscroll do botão do meio
+      sb.addEventListener('pointerdown', function(e){
+        if (e.pointerType !== 'mouse' || (e.button !== 1 && e.button !== 2)) return;
+        e.preventDefault();
+        beginPan(e);
+      });
+    }
     return win;
   }
   window.slide = slide;
@@ -1706,8 +1720,9 @@ $_GET = [];
 <p>Janela de slide: sem barra de título, sem aba lateral e sem moldura, só a borda simples e a sombra das janelas comuns. Não tem botões nem alça de redimensionar e não se arrasta com o mouse: é posicionada por código (<code>w, h, x, y</code>, <code>setPosition</code>, <code>moveTo</code>) e fechada com <code>remove(título)</code>. Sem título, usa "Slide N".</p>
 <p><code>corDeFundo</code> é qualquer cor CSS (ex.: <code>"rgba(255, 255, 255, 1)"</code>) e pinta o fundo da janela; sem ela, vale a cor da barra de título das janelas comuns no tema atual.</p>
 <p><code>tipo</code> decide como a url é carregada. Sem tipo, ou com <code>"auto"</code>/<code>null</code>, vale a extensão da url: <code>.svg</code> é buscado por <code>fetch</code> e o código entra na janela, como na <code>svg()</code> (sujeito às regras de CORS); imagens (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code>, <code>.webp</code>, <code>.avif</code>, <code>.bmp</code>, <code>.ico</code>, <code>.apng</code>) entram como fundo de um bloco que ocupa a janela, centralizadas e cobrindo toda a área (<code>background-size: cover</code>); vídeos (<code>.mp4</code>, <code>.webm</code>) entram numa tag <code>&lt;video&gt;</code> com os controles nativos, inteiros na janela; qualquer outra url vira um <code>&lt;iframe frameborder="0"&gt;</code>, com o mesmo carregamento preguiçoso da <code>newframe</code>. Com tipo <code>"svg"</code>, <code>"jpg"</code>, <code>"jpeg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code> (e também os demais formatos de imagem da lista, ou <code>"iframe"</code>), a interpretação é forçada, mesmo que a url não termine com essa extensão.</p>
+<p>Quando o conteúdo é imagem, vídeo ou svg, o botão direito e o do meio arrastam o canvas também por cima do slide, como no fundo (e por isso o menu de contexto do navegador não aparece sobre ele). Em slides com site isso não acontece: dentro do iframe, os cliques pertencem ao site.</p>
 <code class="sig">parallax(url, título, corDeFundo, tipo, w, h, x, y, p)</code>
-<p>Igual à <code>slide()</code> em tudo (argumentos, tipos, cor de fundo, aparência), com uma diferença: o conteúdo (imagem, vídeo, svg ou site) entra mais largo do que a janela, com metade da sobra para cada lado, e se desloca dentro dela num efeito de paralaxe. <code>p</code> (opcional, o último argumento) diz quanto mais largo, em porcentagem da largura da janela: um número ou texto, como <code>40</code> ou <code>"40%"</code>; sem <code>p</code>, vale 40%. Quanto maior o <code>p</code>, mais amplo o movimento. Quando a janela está no centro da tela, o conteúdo fica centralizado; conforme ela atravessa a área visível na horizontal, o conteúdo desliza no sentido contrário, mais devagar que a janela, até a sobra de um dos lados quando ela está entrando ou saindo pela borda da tela. Na vertical, o conteúdo tem a mesma altura da janela (assim os controles de vídeos e de embeds, como os do YouTube, continuam acessíveis). As janelas de <code>parallax()</code> também aparecem na <code>slidestitle()</code>. Sem título, usa "Parallax N".</p>
+<p>Igual à <code>slide()</code> em tudo (argumentos, tipos, cor de fundo, aparência, arrasto do canvas por cima), com uma diferença: o conteúdo (imagem, vídeo, svg ou site) entra mais largo do que a janela, com metade da sobra para cada lado, e se desloca dentro dela num efeito de paralaxe. <code>p</code> (opcional, o último argumento) diz quanto mais largo, em porcentagem da largura da janela: um número ou texto, como <code>40</code> ou <code>"40%"</code>; sem <code>p</code>, vale 40%. Quanto maior o <code>p</code>, mais amplo o movimento. Quando a janela está no centro da tela, o conteúdo fica centralizado; conforme ela atravessa a área visível na horizontal, o conteúdo desliza no sentido contrário, mais devagar que a janela, até a sobra de um dos lados quando ela está entrando ou saindo pela borda da tela. Na vertical, o conteúdo tem a mesma altura da janela (assim os controles de vídeos e de embeds, como os do YouTube, continuam acessíveis). As janelas de <code>parallax()</code> também aparecem na <code>slidestitle()</code>. Sem título, usa "Parallax N".</p>
 <code class="sig">autoslides(urls, títulos, corDeFundo, gap)</code>
 <p>Recebe uma lista de urls (ex.: <code>autoslides(["capa.jpg", "video.mp4", "https://site.org"], "Slide")</code>) e cria um <code>slide()</code> para cada uma, enfileirados na horizontal com 3% da largura da tela entre eles, todos centralizados na vertical. O primeiro fica centralizado na tela atual e os demais seguem para a direita. <code>títulos</code> é a base dos nomes, numerados em sequência: "Slide 1", "Slide 2", "Slide 3"... (sem ele, usa "Slide"). <code>corDeFundo</code> vale para todos, como na <code>slide()</code>. <code>gap</code> (opcional, o último argumento) é o espaço entre os slides: um número em pixels do canvas (ex.: <code>40</code>) ou uma porcentagem da largura da tela (ex.: <code>"5%"</code>, recalculada quando a tela muda); sem ele, 3%.</p>
 <p>O tamanho de cada janela vem da própria mídia: a função descobre a largura e a altura originais de cada imagem, vídeo ou svg (o svg depende de o servidor permitir o <code>fetch</code>). Mídias menores que 90% da tela ficam no tamanho original; as maiores são reduzidas até caber em 90% da largura e 90% da altura, mantendo a proporção. Urls que não são imagem nem vídeo (sites), e mídias que falham ou demoram mais de 8 segundos para informar o tamanho, ficam com 75% da largura e 65% da altura da tela. As janelas só aparecem depois que todos os tamanhos chegam.</p>
@@ -1870,8 +1885,12 @@ maximizada, vale para o tamanho/posição que ela recupera ao restaurar.</p>
 <p>Torna o fundo do ambiente transparente, para integrar melhor quando o Canvas Infinito é embutido sobre outra interface.</p>
 <code class="sig">setOpaqueBackground()</code>
 <p>Devolve o fundo do ambiente à cor sólida do tema atual.</p>
-<code class="sig">setBackground(rgba)</code>
-<p>Pinta o fundo do canvas com uma cor sólida. Aceita uma string com qualquer cor CSS, como <code>setBackground("rgba(20, 20, 30, 1)")</code> ou <code>setBackground("#1d1d24")</code>, ou quatro números <code>setBackground(20, 20, 30, 1)</code> (r, g, b de 0 a 255; a de 0 a 1, opcional). Sem argumento, volta à cor de fundo do tema. A cor vale só na sessão (não vai para o localStorage). Com <code>setTransparentBackground()</code> ativo, o fundo transparente tem prioridade.</p>
+<code class="sig">setBackground(rgba | url, tipo)</code>
+<p>Pinta o fundo do canvas com uma cor sólida. Aceita uma string com qualquer cor CSS, como <code>setBackground("rgba(20, 20, 30, 1)")</code> ou <code>setBackground("#1d1d24")</code>, ou quatro números <code>setBackground(20, 20, 30, 1)</code> (r, g, b de 0 a 255; a de 0 a 1, opcional). Também aceita a url de uma imagem ou de um vídeo, decidida pela extensão (o segundo argumento, opcional, força o tipo: <code>"jpg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code>...). Imagem com pelo menos 400 × 400 pixels cobre a tela inteira, centralizada e sem repetir (<code>background-size: cover</code>); imagem menor vira um padrão, no tamanho original, repetido pela tela. Vídeo ocupa todo o fundo, sem controles, sem som (é a condição do navegador para tocar sozinho) e em repetição. Uma url sem extensão conhecida é tentada como imagem. Uma cor depois de uma imagem/vídeo substitui o fundo; uma imagem/vídeo depois de uma cor mantém a cor por baixo (visível nas áreas transparentes). Sem argumento, volta à cor de fundo do tema e tira imagem e vídeo. O fundo vale só na sessão (não vai para o localStorage). Com <code>setTransparentBackground()</code> ativo, o fundo transparente tem prioridade.</p>
+<hr>
+<h4>Evento de foco</h4>
+<code class="sig">infocus(título)</code>
+<p>Função chamada automaticamente quando uma janela passa a ocupar o centro horizontal da tela, recebendo o título dela. A janela "no centro" é a que contém a linha vertical do meio da tela; se houver mais de uma, vale a de centro mais próximo dessa linha (no empate, a que está mais à frente). Só é chamada quando a janela do centro muda, não a cada quadro. Faixas de títulos e widgets não contam. Por padrão ela não faz nada: redefina-a nas suas implementações, ou na barra de comandos, para reagir. Exemplo: <code>infocus = function(t){ if (t === "Slide 2") setBackground("rgba(20, 30, 60, 1)"); else setBackground(); }</code>. Um erro dentro dela aparece no console e não interrompe o ambiente.</p>
 <hr>
 <h4>Widgets (janelas flutuantes)</h4>
 <code class="sig">widget(título, w, h, x, y)</code>
@@ -3056,8 +3075,33 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
   window.bump = bump;
   window.nobump = nobump;
 
+  // ---- infocus(título): chamada quando uma janela passa a ocupar o centro horizontal da tela ----
+  // Por padrão não faz nada; redefina-a para reagir (ex.: infocus = function(t){ if (t === "Slide 2") setBackground("#123"); }).
+  // A janela "no centro" é a que contém a linha vertical do meio da tela; se houver várias, a de centro mais próximo
+  // dela (e, no empate, a que está mais à frente). Só é chamada quando essa janela muda.
+  if (typeof window.infocus !== 'function') window.infocus = function(titulo){};
+  var focusWin = null, focusRunning = false;
+  function updateFocus(){
+    var cx = viewport.clientWidth / 2, best = null, bestD = Infinity, bestZ = -Infinity;
+    windows.forEach(function(w){
+      if (w._isWidget || w.classList.contains('supertitle-frame') || !w.offsetWidth) return;
+      var r = w.getBoundingClientRect();
+      if (r.left > cx || r.right < cx || r.bottom < 0 || r.top > viewport.clientHeight) return;
+      var d = Math.abs((r.left + r.right) / 2 - cx), z = parseInt(w.style.zIndex, 10) || 0;
+      if (d < bestD - 0.5 || (Math.abs(d - bestD) <= 0.5 && z > bestZ)){ best = w; bestD = d; bestZ = z; }
+    });
+    if (best === focusWin) return;
+    focusWin = best;
+    if (!best || focusRunning) return;
+    focusRunning = true; // evita que um infocus que mexe no canvas dispare outro dentro dele
+    try { if (typeof window.infocus === 'function') window.infocus(best.dataset.name); }
+    catch (err){ console.warn('infocus: erro no seu código: ' + (err && err.message)); }
+    focusRunning = false;
+  }
+
   (function frameLoop(){
     updateBump();
+    updateFocus();
     updateLinks();
     updateDataLinks();
     checkLazyFrames();
@@ -3307,6 +3351,10 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
       return;
     }
     if (!isPanStart(e)) return;
+    beginPan(e);
+  });
+  // começa a arrastar o canvas (usado pelo fundo e pelos slides de imagem/vídeo/svg)
+  function beginPan(e){
     panning = true;
     panButton = e.button;
     if (e.pointerType === 'mouse' && e.button === 2) suppressCtx = true;
@@ -3314,8 +3362,8 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     panStart = {x:e.clientX, y:e.clientY};
     panOrig = {x:pan.x, y:pan.y};
     inertiaBegin(e.clientX, e.clientY);
-    viewport.setPointerCapture(e.pointerId);
-  });
+    viewport.setPointerCapture(e.pointerId); // os movimentos seguintes vão para o fundo, mesmo com o mouse sobre a janela
+  }
   viewport.addEventListener('pointermove', function(e){
     if (pinchMove(e)) return;
     if (!panning) return;
@@ -3537,11 +3585,56 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
   // ---- setBackground(cor): cor sólida de fundo do canvas ----
   // aceita qualquer cor CSS em string ("rgba(20, 20, 30, 1)", "#1d1d24"...) ou quatro números (r, g, b, a);
   // sem argumento, volta à cor de fundo do tema. Não é gravada no localStorage.
+  // além de cor, aceita a url de uma imagem ou de um vídeo (segundo argumento opcional força o tipo: "jpg", "png", "mp4"...)
+  var bgVideo = null, bgToken = 0;
+  function clearBgMedia(){
+    bgToken++; // cancela uma imagem que ainda esteja carregando
+    var st = document.body.style;
+    st.backgroundImage = ''; st.backgroundSize = ''; st.backgroundRepeat = ''; st.backgroundPosition = '';
+    if (bgVideo){ bgVideo.pause(); bgVideo.remove(); bgVideo = null; }
+  }
+  function setBackgroundMedia(url, tipo){
+    var kind = slideKind(url, tipo);
+    if (kind === 'iframe') kind = 'image'; // url sem extensão conhecida: tenta como imagem
+    clearBgMedia();
+    if (kind === 'video'){
+      var v = document.createElement('video');
+      v.id = 'bgVideo';
+      v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.controls = false;
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+      v.src = url;
+      document.body.insertBefore(v, document.body.firstChild);
+      bgVideo = v;
+      var pr = v.play(); if (pr && pr.catch) pr.catch(function(){ /* o navegador pode adiar o autoplay até a primeira interação */ });
+      v.addEventListener('error', function(){ console.warn('setBackground: não foi possível carregar o vídeo "' + url + '".'); });
+      return true;
+    }
+    // imagem (ou svg): primeiro descobre o tamanho para decidir entre "cover" e padrão repetido
+    var token = bgToken;
+    var img = new Image();
+    img.onload = function(){
+      if (token !== bgToken) return; // outro setBackground veio depois
+      var big = img.naturalWidth >= 400 && img.naturalHeight >= 400;
+      var st = document.body.style;
+      st.backgroundImage = 'url("' + url.replace(/["\\]/g, '\\$&') + '")';
+      st.backgroundPosition = 'center center';
+      st.backgroundSize = big ? 'cover' : 'auto auto';
+      st.backgroundRepeat = big ? 'no-repeat' : 'repeat';
+    };
+    img.onerror = function(){ if (token === bgToken) console.warn('setBackground: não foi possível carregar a imagem "' + url + '".'); };
+    img.src = url;
+    return true;
+  }
   function setBackground(r, g, b, a){
     var cor;
     if (r === undefined || r === null || r === ''){
       document.body.style.backgroundColor = '';
+      clearBgMedia();
       return true;
+    }
+    // texto que não é cor: url de imagem ou vídeo (g, se dado, força o tipo)
+    if (typeof r === 'string' && !(window.CSS && CSS.supports && CSS.supports('color', r.trim()))){
+      return setBackgroundMedia(r.trim(), g);
     }
     if (typeof r === 'number'){
       if ([r, g, b].some(function(v){ return typeof v !== 'number' || !isFinite(v); })){
@@ -3556,6 +3649,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
       console.warn('setBackground: cor inválida: "' + cor + '". Ex.: setBackground("rgba(20, 20, 30, 1)") ou setBackground(20, 20, 30, 1).');
       return false;
     }
+    clearBgMedia(); // uma cor substitui a imagem/vídeo de fundo
     document.body.style.backgroundColor = cor;
     return true;
   }
