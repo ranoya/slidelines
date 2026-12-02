@@ -113,7 +113,7 @@ block(`
       <div style="width: 100%; font-size: 16px; line-height: 32px; height: 32px; color: white; background-color: #ba890a; padding-left: 20px;">Programação Javascript para Designers</div>
       `, "Título", "100%", 32, "0%", 0);
 widget("Título");
-setPosition("Título", "100%", 32, "0%", 32);
+setPosition("Título", "100%", 32, "0%", 0);
 
 
 inertia();
