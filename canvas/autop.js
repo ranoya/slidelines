@@ -22,11 +22,11 @@ bump();
 infocus = function (t) {
     
     if (t == "Referências 3") {
-        setBackground("#000000");
+        transitionBackground("#000000");
     } else if (t == "Referências 5") {
-        setBackground("https://omnifolio.vercel.app/omnifiles/creativecomputing_1982_listing.jpeg");
+        transitionBackground("https://omnifolio.vercel.app/omnifiles/creativecomputing_1982_listing.jpeg");
     } else if (t == "Referências 6") {
-        setBackground("#ff00ff");
+        transitionBackground("#ff00ff");
     } 
-  else setBackground();
+  else transitionBackground();
 }
