@@ -181,8 +181,8 @@ $_GET = [];
   .slide-body video{ position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:contain; }
   .slide-body iframe{ position:absolute; inset:0; }
   .slide-svg{ position:absolute; inset:0; }
-  /* parallax(): o conteúdo é 20% maior que a janela (10% sobrando de cada lado) e desliza dentro dela */
-  .parallax-inner{ position:absolute; left:-10%; top:-10%; width:120%; height:120%; will-change:transform; }
+  /* parallax(): o conteúdo é mais largo que a janela (padrão 40%, metade sobrando de cada lado) e desliza dentro dela */
+  .parallax-inner{ position:absolute; left:-20%; top:0; width:140%; height:100%; will-change:transform; }
   .slide-svg svg{ display:block; width:100%; height:100%; }
   /* janela estilo polaroid */
   .polaroid-body{
@@ -1372,11 +1372,28 @@ $_GET = [];
     return 'iframe';
   }
   function slide(url, titulo, cor, tipo, w, h, x, y){ return makeSlide(false, url, titulo, cor, tipo, w, h, x, y); }
+  // p: quanto o conteúdo é mais largo que a janela, em % (número ou "40%"); sem p, 40
+  function parallaxExtra(p){
+    var v = (typeof p === 'string') ? parseFloat(p) : p;
+    if (p === undefined || p === null || p === '') return 0.4;
+    if (typeof v !== 'number' || !isFinite(v) || v < 0){
+      console.warn('parallax: p inválido (' + p + '); usando 40%.');
+      return 0.4;
+    }
+    return v / 100;
+  }
   // parallax(): um slide cujo conteúdo é 20% maior que a janela e se desloca dentro dela, em sentido
   // contrário, conforme a janela atravessa a tela na horizontal
-  function parallax(url, titulo, cor, tipo, w, h, x, y){ return makeSlide(true, url, titulo, cor, tipo, w, h, x, y); }
+  function parallax(url, titulo, cor, tipo, w, h, x, y, p){
+    var win = makeSlide(true, url, titulo, cor, tipo, w, h, x, y);
+    var extra = parallaxExtra(p);
+    win._parallaxExtra = extra;
+    // só a largura cresce (metade da sobra para cada lado); a altura é a da janela, para não esconder controles
+    win._parallaxInner.style.left = (-extra / 2 * 100) + '%';
+    win._parallaxInner.style.width = ((1 + extra) * 100) + '%';
+    return win;
+  }
   var parallaxWins = [];
-  var PARALLAX_EXTRA = 0.2; // conteúdo 20% maior: sobram 10% de cada lado para o deslocamento
   function makeSlide(isParallax, url, titulo, cor, tipo, w, h, x, y){
     var id = idSeq++;
     var name = titulo || ((isParallax ? 'Parallax ' : 'Slide ') + id);
@@ -1443,7 +1460,7 @@ $_GET = [];
       var half = vw / 2 + r.width / 2;
       var p = ((r.left + r.width / 2) - vw / 2) / (half || 1);
       p = Math.max(-1, Math.min(1, p));
-      var shift = -p * (PARALLAX_EXTRA / 2) * win.offsetWidth; // em px da própria janela (sem o zoom)
+      var shift = -p * ((win._parallaxExtra || 0) / 2) * win.offsetWidth; // em px da própria janela (sem o zoom)
       inner.style.transform = 'translate3d(' + shift.toFixed(2) + 'px, 0, 0)';
     });
   }
@@ -1564,8 +1581,8 @@ $_GET = [];
 <p>Janela de slide: sem barra de título, sem aba lateral e sem moldura, só a borda simples e a sombra das janelas comuns. Não tem botões nem alça de redimensionar e não se arrasta com o mouse: é posicionada por código (<code>w, h, x, y</code>, <code>setPosition</code>, <code>moveTo</code>) e fechada com <code>remove(título)</code>. Sem título, usa "Slide N".</p>
 <p><code>corDeFundo</code> é qualquer cor CSS (ex.: <code>"rgba(255, 255, 255, 1)"</code>) e pinta o fundo da janela; sem ela, vale a cor da barra de título das janelas comuns no tema atual.</p>
 <p><code>tipo</code> decide como a url é carregada. Sem tipo, ou com <code>"auto"</code>/<code>null</code>, vale a extensão da url: <code>.svg</code> é buscado por <code>fetch</code> e o código entra na janela, como na <code>svg()</code> (sujeito às regras de CORS); imagens (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code>, <code>.webp</code>, <code>.avif</code>, <code>.bmp</code>, <code>.ico</code>, <code>.apng</code>) entram como fundo de um bloco que ocupa a janela, centralizadas e cobrindo toda a área (<code>background-size: cover</code>); vídeos (<code>.mp4</code>, <code>.webm</code>) entram numa tag <code>&lt;video&gt;</code> com os controles nativos, inteiros na janela; qualquer outra url vira um <code>&lt;iframe frameborder="0"&gt;</code>, com o mesmo carregamento preguiçoso da <code>newframe</code>. Com tipo <code>"svg"</code>, <code>"jpg"</code>, <code>"jpeg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code> (e também os demais formatos de imagem da lista, ou <code>"iframe"</code>), a interpretação é forçada, mesmo que a url não termine com essa extensão.</p>
-<code class="sig">parallax(url, título, corDeFundo, tipo, w, h, x, y)</code>
-<p>Igual à <code>slide()</code> em tudo (argumentos, tipos, cor de fundo, aparência), com uma diferença: o conteúdo (imagem, vídeo, svg ou site) entra 20% maior do que a janela, sobrando 10% para cada lado, e se desloca dentro dela num efeito de paralaxe. Quando a janela está no centro da tela, o conteúdo fica centralizado; conforme ela atravessa a área visível na horizontal, o conteúdo desliza no sentido contrário, mais devagar que a janela, até os 10% de sobra quando ela está entrando ou saindo pela borda da tela. Na vertical, o conteúdo fica centralizado (sobram 10% em cima e embaixo). As janelas de <code>parallax()</code> também aparecem na <code>slidestitle()</code>. Sem título, usa "Parallax N".</p>
+<code class="sig">parallax(url, título, corDeFundo, tipo, w, h, x, y, p)</code>
+<p>Igual à <code>slide()</code> em tudo (argumentos, tipos, cor de fundo, aparência), com uma diferença: o conteúdo (imagem, vídeo, svg ou site) entra mais largo do que a janela, com metade da sobra para cada lado, e se desloca dentro dela num efeito de paralaxe. <code>p</code> (opcional, o último argumento) diz quanto mais largo, em porcentagem da largura da janela: um número ou texto, como <code>40</code> ou <code>"40%"</code>; sem <code>p</code>, vale 40%. Quanto maior o <code>p</code>, mais amplo o movimento. Quando a janela está no centro da tela, o conteúdo fica centralizado; conforme ela atravessa a área visível na horizontal, o conteúdo desliza no sentido contrário, mais devagar que a janela, até a sobra de um dos lados quando ela está entrando ou saindo pela borda da tela. Na vertical, o conteúdo tem a mesma altura da janela (assim os controles de vídeos e de embeds, como os do YouTube, continuam acessíveis). As janelas de <code>parallax()</code> também aparecem na <code>slidestitle()</code>. Sem título, usa "Parallax N".</p>
 <hr>
 <h4>Faixa de títulos</h4>
 <code class="sig">supertitle(título, w, h, x, y)</code>
@@ -4031,7 +4048,9 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
         var parsed = extractSingleCall(raw);
         var argCount = parsed ? CREATOR_ARG_COUNTS[parsed.fnName] : undefined;
         if (parsed && typeof argCount === 'number'){
-          var lead = splitTopLevelArgs(parsed.argsStr).slice(0, argCount);
+          var allArgs = splitTopLevelArgs(parsed.argsStr);
+          var lead = allArgs.slice(0, argCount);
+          var tail = allArgs.slice(argCount + 4); // argumentos depois de w,h,x,y (ex.: o p do parallax) seguem como estão
           var geo = (win.classList.contains('maximized') && win._restore) ? win._restore : win.style;
           if (win._isWidget) geo = widgetCanvasGeo(win); // geometria de widget é de tela: grava o equivalente no canvas
           var W = Math.round(parseFloat(geo.width));
@@ -4044,7 +4063,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
             if (t[0] === 'y' && win._autoY) return '"auto"';
             return pc[t[0]] ? JSON.stringify(pc[t[0]].p + '%') : t[1]; // o que segue a tela continua em %
           });
-          lines.push(parsed.fnName + '(' + lead.concat(dims).join(', ') + ');');
+          lines.push(parsed.fnName + '(' + lead.concat(dims, tail).join(', ') + ');');
           return;
         }
         // função criadora não reconhecida: mantém o comando como foi digitado
