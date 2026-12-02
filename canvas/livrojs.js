@@ -207,3 +207,5 @@ function receiveMessage(event){
 }
 
 nocontrols();
+
+setPan(100);
