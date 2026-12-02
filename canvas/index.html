@@ -703,6 +703,7 @@ $_GET = [];
   }
 
   var pan = {x:0, y:0};
+  var bumpX = 0; // bump(): deslocamento extra das janelas (px de tela), só visual — não mexe no pan
   var zoom = 1;
   var snapOn = false;   // snap(): encaixa o que for movido/redimensionado à mão numa grade
   var SNAP_SIZE = 30;
@@ -717,8 +718,13 @@ $_GET = [];
     // sempre no meio da altura da tela, em qualquer zoom (o zoom, na vertical, é ancorado nessa linha).
     // Durante o tilt() o pan vertical fica livre, só pelo instante do ciclo.
     if (!tilting) pan.y = viewport.clientHeight / (2 * zoom);
-    canvas.style.transform = 'scale(' + zoom + ') translate(' + pan.x + 'px, ' + pan.y + 'px)';
+    renderCanvasTransform();
     zoomLabel.textContent = Math.round(zoom * 100) + '%';
+  }
+
+  // a transformação do canvas: o pan e, por cima, o balanço do bump() (convertido para o espaço do canvas)
+  function renderCanvasTransform(){
+    canvas.style.transform = 'scale(' + zoom + ') translate(' + (pan.x + bumpX / zoom) + 'px, ' + pan.y + 'px)';
   }
 
   function screenToCanvas(sx, sy){
@@ -934,6 +940,7 @@ $_GET = [];
         applyShape(w); // proporção e y "auto" depois do %: dependem do tamanho já recalculado
         if (w._isWidget) clampWidget(w);
       });
+      if (typeof layoutAutoGroups === 'function') layoutAutoGroups(); // sequências de autoslides()/autoparallax()
     });
   }
   window.addEventListener('resize', reflowPct);
@@ -1445,6 +1452,115 @@ $_GET = [];
   window.slide = slide;
   window.parallax = parallax;
 
+  // ---- autoslides(urls, títulos, cor) / autoparallax(urls, títulos, cor[, p]) ----
+  // Descobre o tamanho de cada imagem/vídeo/svg, cria um slide (ou parallax) para cada url e os enfileira
+  // na horizontal, com 3% da largura da tela entre eles, centralizados na vertical e começando pelo centro da
+  // tela. A sequência é lembrada como um grupo e redistribuída quando a tela muda de tamanho.
+  var autoGroups = [];
+  var AUTO_TIMEOUT = 8000;
+  function mediaSize(url, kind){
+    return new Promise(function(resolve){
+      var done = false;
+      function finish(v){ if (!done){ done = true; resolve(v); } }
+      setTimeout(function(){ finish(null); }, AUTO_TIMEOUT);
+      if (kind === 'image'){
+        var img = new Image();
+        img.onload = function(){ finish(img.naturalWidth && img.naturalHeight ? { w: img.naturalWidth, h: img.naturalHeight } : null); };
+        img.onerror = function(){ finish(null); };
+        img.src = url;
+      } else if (kind === 'video'){
+        var v = document.createElement('video');
+        v.preload = 'metadata'; v.muted = true;
+        v.onloadedmetadata = function(){
+          var r = (v.videoWidth && v.videoHeight) ? { w: v.videoWidth, h: v.videoHeight } : null;
+          v.removeAttribute('src'); try { v.load(); } catch (e) {}
+          finish(r);
+        };
+        v.onerror = function(){ finish(null); };
+        v.src = url;
+      } else if (kind === 'svg'){
+        fetch(url).then(function(res){ if (!res.ok) throw new Error(); return res.text(); }).then(function(text){
+          var doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+          var el = doc.querySelector('svg');
+          if (!el) return finish(null);
+          var vb = (el.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(parseFloat);
+          var w = parseFloat(el.getAttribute('width')), h = parseFloat(el.getAttribute('height'));
+          if (vb.length === 4 && vb[2] > 0 && vb[3] > 0){ w = w || vb[2]; h = h || vb[3]; if (!(w > 0 && h > 0)){ w = vb[2]; h = vb[3]; } }
+          finish(w > 0 && h > 0 ? { w: w, h: h } : null);
+        }).catch(function(){ finish(null); });
+      } else {
+        finish(null); // site/iframe: não tem tamanho próprio
+      }
+    });
+  }
+  function leaveAutoGroup(win){
+    if (!win || !win._autoGroup) return;
+    var g = win._autoGroup;
+    g.items = g.items.filter(function(it){ return it.win !== win; });
+    win._autoGroup = null;
+  }
+  // tamanho na tela de um item, nas regras da sequência
+  function autoItemScreenSize(it, vw, vh){
+    if (!it.size) return { w: vw * 0.75, h: vh * 0.65 }; // sem tamanho conhecido (site, falha, demora)
+    var sw = it.size.w, sh = it.size.h;
+    var k = Math.min(1, (vw * 0.9) / sw, (vh * 0.9) / sh); // só reduz, nunca amplia; mantém a proporção
+    return { w: sw * k, h: sh * k };
+  }
+  function layoutAutoGroup(g){
+    g.items = g.items.filter(function(it){ return it.win.isConnected && it.win._autoGroup === g; });
+    if (!g.items.length) return;
+    var vw = viewport.clientWidth, vh = viewport.clientHeight, z = g.z;
+    var gap = vw * 0.03 / z;
+    var x = null;
+    g.items.forEach(function(it){
+      var s = autoItemScreenSize(it, vw, vh);
+      var w = s.w / z, h = s.h / z;
+      if (x === null) x = g.cx - w / 2; // o primeiro fica centralizado no ponto de partida
+      var t = (it.win.classList.contains('maximized') && it.win._restore) ? it.win._restore : it.win.style;
+      t.left = x + 'px'; t.top = (-h / 2) + 'px'; // y "auto": centro vertical do canvas
+      t.width = w + 'px'; t.height = h + 'px';
+      x += w + gap;
+    });
+  }
+  function layoutAutoGroups(){
+    autoGroups = autoGroups.filter(function(g){ return g.items.some(function(it){ return it.win.isConnected; }); });
+    autoGroups.forEach(layoutAutoGroup);
+  }
+  function makeAuto(isParallax, urls, titulos, cor, p){
+    var fname = isParallax ? 'autoparallax' : 'autoslides';
+    if (typeof urls === 'string') urls = [urls];
+    if (!Array.isArray(urls) || !urls.length){
+      console.warn(fname + ': informe uma lista de urls, ex.: ' + fname + '(["a.jpg", "b.mp4"], "Slide").');
+      return Promise.resolve([]);
+    }
+    var base = (titulos === undefined || titulos === null || String(titulos).trim() === '') ? (isParallax ? 'Parallax' : 'Slide') : String(titulos).trim();
+    var start = screenToCanvas(viewport.clientWidth / 2, viewport.clientHeight / 2); // começa no centro da tela atual
+    var z = zoom;
+    var list = urls.map(function(u){ var url = String(u || ''); return { url: url, kind: slideKind(url, null) }; });
+    return Promise.all(list.map(function(it){ return mediaSize(it.url, it.kind); })).then(function(sizes){
+      var g = { items: [], cx: start.x, z: z };
+      var wins = list.map(function(it, i){
+        var name = base + ' ' + (i + 1);
+        var win = isParallax ? parallax(it.url, name, cor, null, 100, 100, 0, 0, p)
+                             : slide(it.url, name, cor, null, 100, 100, 0, 0);
+        win._pct = null; win._ratio = null; win._autoY = false; // quem cuida da geometria agora é a sequência
+        win._autoGroup = g;
+        // o tamanho vem da mídia: sem os mínimos das janelas comuns (senão um svg baixo seria esticado)
+        win.style.minWidth = '0'; win.style.minHeight = '0'; win._minW = 1; win._minH = 1;
+        g.items.push({ win: win, size: sizes[i] });
+        return win;
+      });
+      autoGroups.push(g);
+      layoutAutoGroup(g);
+      wins.forEach(saveWinState);
+      return wins;
+    });
+  }
+  function autoslides(urls, titulos, cor){ return makeAuto(false, urls, titulos, cor); }
+  function autoparallax(urls, titulos, cor, p){ return makeAuto(true, urls, titulos, cor, p); }
+  window.autoslides = autoslides;
+  window.autoparallax = autoparallax;
+
   // a cada quadro: posição horizontal da janela na tela -> deslocamento do conteúdo dentro dela.
   // p = -1 quando a janela está entrando pela direita, 0 no centro da tela, 1 saindo pela esquerda (e vice-versa);
   // o conteúdo anda em sentido contrário ao da janela, até os 10% que sobram de cada lado
@@ -1583,6 +1699,12 @@ $_GET = [];
 <p><code>tipo</code> decide como a url é carregada. Sem tipo, ou com <code>"auto"</code>/<code>null</code>, vale a extensão da url: <code>.svg</code> é buscado por <code>fetch</code> e o código entra na janela, como na <code>svg()</code> (sujeito às regras de CORS); imagens (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code>, <code>.webp</code>, <code>.avif</code>, <code>.bmp</code>, <code>.ico</code>, <code>.apng</code>) entram como fundo de um bloco que ocupa a janela, centralizadas e cobrindo toda a área (<code>background-size: cover</code>); vídeos (<code>.mp4</code>, <code>.webm</code>) entram numa tag <code>&lt;video&gt;</code> com os controles nativos, inteiros na janela; qualquer outra url vira um <code>&lt;iframe frameborder="0"&gt;</code>, com o mesmo carregamento preguiçoso da <code>newframe</code>. Com tipo <code>"svg"</code>, <code>"jpg"</code>, <code>"jpeg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code> (e também os demais formatos de imagem da lista, ou <code>"iframe"</code>), a interpretação é forçada, mesmo que a url não termine com essa extensão.</p>
 <code class="sig">parallax(url, título, corDeFundo, tipo, w, h, x, y, p)</code>
 <p>Igual à <code>slide()</code> em tudo (argumentos, tipos, cor de fundo, aparência), com uma diferença: o conteúdo (imagem, vídeo, svg ou site) entra mais largo do que a janela, com metade da sobra para cada lado, e se desloca dentro dela num efeito de paralaxe. <code>p</code> (opcional, o último argumento) diz quanto mais largo, em porcentagem da largura da janela: um número ou texto, como <code>40</code> ou <code>"40%"</code>; sem <code>p</code>, vale 40%. Quanto maior o <code>p</code>, mais amplo o movimento. Quando a janela está no centro da tela, o conteúdo fica centralizado; conforme ela atravessa a área visível na horizontal, o conteúdo desliza no sentido contrário, mais devagar que a janela, até a sobra de um dos lados quando ela está entrando ou saindo pela borda da tela. Na vertical, o conteúdo tem a mesma altura da janela (assim os controles de vídeos e de embeds, como os do YouTube, continuam acessíveis). As janelas de <code>parallax()</code> também aparecem na <code>slidestitle()</code>. Sem título, usa "Parallax N".</p>
+<code class="sig">autoslides(urls, títulos, corDeFundo)</code>
+<p>Recebe uma lista de urls (ex.: <code>autoslides(["capa.jpg", "video.mp4", "https://site.org"], "Slide")</code>) e cria um <code>slide()</code> para cada uma, enfileirados na horizontal com 3% da largura da tela entre eles, todos centralizados na vertical. O primeiro fica centralizado na tela atual e os demais seguem para a direita. <code>títulos</code> é a base dos nomes, numerados em sequência: "Slide 1", "Slide 2", "Slide 3"... (sem ele, usa "Slide"). <code>corDeFundo</code> vale para todos, como na <code>slide()</code>.</p>
+<p>O tamanho de cada janela vem da própria mídia: a função descobre a largura e a altura originais de cada imagem, vídeo ou svg (o svg depende de o servidor permitir o <code>fetch</code>). Mídias menores que 90% da tela ficam no tamanho original; as maiores são reduzidas até caber em 90% da largura e 90% da altura, mantendo a proporção. Urls que não são imagem nem vídeo (sites), e mídias que falham ou demoram mais de 8 segundos para informar o tamanho, ficam com 75% da largura e 65% da altura da tela. As janelas só aparecem depois que todos os tamanhos chegam.</p>
+<p>A sequência é lembrada como um grupo: quando a tela muda de tamanho (ou entra/sai da tela cheia), tamanhos e espaçamentos são recalculados com as mesmas regras, sem sobrepor nem abrir buracos. Mover ou redimensionar uma janela à mão, dar a ela uma posição com <code>setPosition</code> ou transformá-la em widget a tira da sequência (as outras continuam). A função devolve uma Promise com a lista de janelas criadas, para quem quiser continuar por código: <code>autoslides(lista, "Slide").then(function(janelas){ ... })</code>. No <code>savestate()</code>, o comando entra como foi digitado; ao reproduzir, as dimensões são descobertas de novo.</p>
+<code class="sig">autoparallax(urls, títulos, corDeFundo, p)</code>
+<p>Igual à <code>autoslides()</code>, mas cria janelas de <code>parallax()</code> (nomes padrão "Parallax 1", "Parallax 2"...). <code>p</code> é opcional e funciona como na <code>parallax()</code> (padrão 40%).</p>
 <hr>
 <h4>Faixa de títulos</h4>
 <code class="sig">supertitle(título, w, h, x, y)</code>
@@ -1691,6 +1813,10 @@ apenas para URLs terminadas em <code>.svg</code>, como na <code>svg()</code>.</p
 <p>O <code>y</code> (segundo argumento) é aceito mas ignorado, já que o eixo vertical é fixo. Desloca o canvas diretamente para as coordenadas <code>x, y</code> (em pixels do espaço do canvas), sem precisar simular arrastar o fundo. Útil pra implementações manuais que queiram levar o usuário a um ponto específico.</p>
 <code class="sig">inertia(nível)</code>
 <p><code>nível</code> vai de 0 a 1 (sem valor, usa 0.5): 0 equivale a <code>noinertia()</code>, 0.3 é uma inércia curta, 0.7 é um deslize médio e 1 desliza bem mais longe. Liga o efeito de inércia no pan: ao soltar o botão direito (ou o do meio) no fim de um arrasto do fundo, o canvas continua deslizando na direção do movimento e vai freando sozinho; quanto mais rápido o gesto, mais longe ele desliza. Qualquer clique, toque, scroll, zoom ou comando de posição interrompe o deslizamento. Vale também para o toque, para o arrasto feito com uma ferramenta do <code>draw()</code> ativa e para o arrasto do retângulo no minimap. Chamar de novo com outro nível troca a intensidade. Vem desligado.</p>
+<code class="sig">bump(intensidade)</code>
+<p>Liga o efeito de mola: quando o canvas para de se deslocar na horizontal (depois de arrastar, rolar, da inércia, do <code>moveTo</code>, do minimap...), as janelas seguem um pouquinho no sentido em que vinham se movendo na tela e voltam à posição, balançando como numa mola. Quanto mais rápido o movimento antes de parar, maior o balanço (com um limite). Cada janela tem a sua mola, proporcional ao tamanho com que aparece na tela: quanto maior a janela, maior o deslocamento e mais tempo ela leva para voltar; as pequenas balançam pouco e assentam logo. Widgets e janelas maximizadas não balançam, e as linhas do <code>connect()</code> não acompanham o balanço. É só visual: posições, minimap e <code>savestate()</code> não mudam. Saltos instantâneos (<code>center</code>, lupa, <code>setPan</code>, <code>tilt</code>) e mudanças de zoom não disparam o efeito. <code>intensidade</code> é opcional: 1 é o padrão, 2 balança o dobro, e um valor negativo inverte o sentido do balanço. Vem desligado.</p>
+<code class="sig">nobump()</code>
+<p>Desliga o efeito de mola.</p>
 <code class="sig">noinertia()</code>
 <p>Desliga o efeito de inércia (o pan volta a parar assim que você solta).</p>
 <code class="sig">tilt()</code>
@@ -2851,7 +2977,78 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     win.style.height = (br.y - tl.y) + 'px';
   }
 
+  // ---- bump(): quando o canvas para de se deslocar, as janelas seguem um pouco no embalo e voltam, como numa mola ----
+  // Só visual: o pan (e tudo o que depende dele: posições, minimap, savestate) não muda. Detecta a parada a
+  // partir da velocidade do pan na tela; saltos (center, setPan, tilt) e mudanças de zoom não disparam o balanço.
+  var bumpOn = false, bumpGain = 1;
+  var bumpVel = 0;          // velocidade do balanço (px de tela por quadro de 60 Hz)
+  var bumpTrack = { x: null, zoom: null, v: 0, moving: false, still: 0, t: 0 };
+  var BUMP_K = 0.12, BUMP_C = 0.36, BUMP_VMAX = 12, BUMP_JUMP = 250;
+  function updateBump(){
+    var now = performance.now();
+    var dtf = bumpTrack.t ? Math.min(3, (now - bumpTrack.t) / 16.67) : 1; // em "quadros de 60 Hz"
+    bumpTrack.t = now;
+    if (!bumpOn){ bumpTrack.x = null; if (bumpActive.length) bumpReset(); return; }
+    // 1) detecta a parada do deslocamento
+    if (bumpTrack.x === null || bumpTrack.zoom !== zoom || tilting){
+      bumpTrack.x = pan.x; bumpTrack.zoom = zoom; bumpTrack.v = 0; bumpTrack.moving = false; bumpTrack.still = 0;
+    } else {
+      var v = (pan.x - bumpTrack.x) * zoom / dtf; // px de tela por quadro
+      bumpTrack.x = pan.x;
+      if (Math.abs(v) > BUMP_JUMP){ bumpTrack.v = 0; bumpTrack.moving = false; bumpTrack.still = 0; } // salto, não movimento
+      else if (Math.abs(v) > 0.3){
+        bumpTrack.v = bumpTrack.v * 0.6 + v * 0.4;
+        bumpTrack.moving = true; bumpTrack.still = 0;
+      } else if (bumpTrack.moving && ++bumpTrack.still >= 2){
+        // parou: cada janela segue um pouco no sentido em que vinha e a sua mola a traz de volta
+        bumpKick(bumpTrack.v * 0.6 * bumpGain);
+        bumpTrack.moving = false; bumpTrack.v = 0;
+      }
+    }
+    // 2) as molas (amortecidas): cada uma puxa a sua janela de volta a zero, no seu próprio ritmo
+    if (bumpActive.length){
+      bumpActive = bumpActive.filter(function(w){
+        if (!w.isConnected || w._isWidget || w.classList.contains('maximized')){ bumpClear(w); return false; }
+        w._bv += (-w._bk * w._bx - w._bc * w._bv) * dtf;
+        w._bx += w._bv * dtf;
+        if (Math.abs(w._bx) < 0.1 && Math.abs(w._bv) < 0.05){ bumpClear(w); return false; }
+        w.style.translate = (w._bx / zoom).toFixed(2) + 'px 0px'; // px de tela -> espaço do canvas
+        return true;
+      });
+    }
+  }
+  var bumpActive = []; // janelas balançando agora
+  // fator de tamanho: janelas maiores balançam mais (amplitude ∝ g) e voltam mais devagar (período ∝ √g)
+  function bumpSizeFactor(w){
+    var s = Math.sqrt(w.offsetWidth * w.offsetHeight) * zoom; // tamanho na tela
+    return Math.max(0.35, Math.min(2.5, s / 400));
+  }
+  function bumpKick(v){
+    windows.forEach(function(w){
+      if (w._isWidget || w.classList.contains('maximized') || !w.offsetWidth) return;
+      var g = bumpSizeFactor(w);
+      w._bk = BUMP_K / g;                       // mola mais mole = mais lenta
+      w._bc = BUMP_C * Math.sqrt(w._bk / BUMP_K); // mesmo amortecimento relativo em todas
+      var vmax = BUMP_VMAX * Math.sqrt(g);
+      var kick = Math.max(-vmax, Math.min(vmax, v * Math.sqrt(g)));
+      w._bx = w._bx || 0;
+      w._bv = (w._bv || 0) + kick;
+      if (bumpActive.indexOf(w) === -1) bumpActive.push(w);
+    });
+  }
+  function bumpClear(w){ w._bx = 0; w._bv = 0; w.style.translate = ''; }
+  function bumpReset(){ bumpActive.forEach(bumpClear); bumpActive = []; }
+  // intensidade opcional: 1 é o padrão; maior balança mais; negativo inverte o sentido do balanço
+  function bump(intensidade){
+    bumpGain = (typeof intensidade === 'number' && isFinite(intensidade)) ? intensidade : 1;
+    bumpOn = true;
+  }
+  function nobump(){ bumpOn = false; }
+  window.bump = bump;
+  window.nobump = nobump;
+
   (function frameLoop(){
+    updateBump();
     updateLinks();
     updateDataLinks();
     checkLazyFrames();
@@ -2958,6 +3155,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
         win.style.top  = snapV(origTop + dy) + 'px';
         dropPct(win, ['x', 'y']); // movida à mão: a posição deixa de seguir a tela
         win._autoY = false;
+        leaveAutoGroup(win); // movida à mão: sai da sequência automática
         if (win._isWidget) clampWidget(win);
       }
       function onUp(ev){
@@ -3018,6 +3216,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
         win.style.height = newH + 'px';
         dropPct(win, fromLeft ? ['w', 'h', 'x'] : ['w', 'h']); // redimensionada à mão: o tamanho deixa de seguir a tela
         win._ratio = null; win._autoY = false; // e deixa de seguir a proporção / a centralização vertical
+        leaveAutoGroup(win);
         if (win._isWidget) clampWidget(win, true);
       }
       function onUp(ev){
@@ -3441,6 +3640,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
       return resolved;
     }
     var isWd = !!win._isWidget; // widget: valores em pixels de tela
+    leaveAutoGroup(win); // posição dada por código: a janela deixa de ser redistribuída pela sequência
     // proporção em w ou h, e y "auto": tratados à parte (não são valores de pick)
     var ratW = parseRatio(w), ratH = parseRatio(h), autoY = isAutoY(y);
     if (ratW && ratH){ console.warn('setPosition: w e h não podem ser proporções ao mesmo tempo; ignorando as duas.'); }
@@ -3547,6 +3747,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
       win.style.width = sw + 'px'; win.style.height = sh + 'px';
       win._isWidget = true;
       win._pct = null; // a geometria passa a ser de tela: os vínculos de canvas não valem mais
+      leaveAutoGroup(win);
       win.classList.add('widget');
       reparent(win, widgetLayer);
       bringToFront(win);
