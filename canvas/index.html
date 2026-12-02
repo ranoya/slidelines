@@ -1510,7 +1510,8 @@ $_GET = [];
     g.items = g.items.filter(function(it){ return it.win.isConnected && it.win._autoGroup === g; });
     if (!g.items.length) return;
     var vw = viewport.clientWidth, vh = viewport.clientHeight, z = g.z;
-    var gap = vw * 0.03 / z;
+    // espaçamento: número = pixels do canvas; "N%" = porcentagem da largura da tela (recalculada); padrão 3%
+    var gap = (g.gap.pct !== null) ? vw * g.gap.pct / 100 / z : g.gap.px;
     var x = null;
     g.items.forEach(function(it){
       var s = autoItemScreenSize(it, vw, vh);
@@ -1526,7 +1527,15 @@ $_GET = [];
     autoGroups = autoGroups.filter(function(g){ return g.items.some(function(it){ return it.win.isConnected; }); });
     autoGroups.forEach(layoutAutoGroup);
   }
-  function makeAuto(isParallax, urls, titulos, cor, p){
+  function autoGap(gap, fname){
+    if (gap === undefined || gap === null || gap === '') return { pct: 3, px: 0 };
+    var pc = parsePct(gap);
+    if (pc !== null && pc >= 0) return { pct: pc, px: 0 };
+    if (typeof gap === 'number' && isFinite(gap) && gap >= 0) return { pct: null, px: gap };
+    console.warn(fname + ': gap inválido (' + gap + '); usando 3%.');
+    return { pct: 3, px: 0 };
+  }
+  function makeAuto(isParallax, urls, titulos, cor, p, gap){
     var fname = isParallax ? 'autoparallax' : 'autoslides';
     if (typeof urls === 'string') urls = [urls];
     if (!Array.isArray(urls) || !urls.length){
@@ -1538,7 +1547,7 @@ $_GET = [];
     var z = zoom;
     var list = urls.map(function(u){ var url = String(u || ''); return { url: url, kind: slideKind(url, null) }; });
     return Promise.all(list.map(function(it){ return mediaSize(it.url, it.kind); })).then(function(sizes){
-      var g = { items: [], cx: start.x, z: z };
+      var g = { items: [], cx: start.x, z: z, gap: autoGap(gap, fname) };
       var wins = list.map(function(it, i){
         var name = base + ' ' + (i + 1);
         var win = isParallax ? parallax(it.url, name, cor, null, 100, 100, 0, 0, p)
@@ -1556,8 +1565,8 @@ $_GET = [];
       return wins;
     });
   }
-  function autoslides(urls, titulos, cor){ return makeAuto(false, urls, titulos, cor); }
-  function autoparallax(urls, titulos, cor, p){ return makeAuto(true, urls, titulos, cor, p); }
+  function autoslides(urls, titulos, cor, gap){ return makeAuto(false, urls, titulos, cor, undefined, gap); }
+  function autoparallax(urls, titulos, cor, p, gap){ return makeAuto(true, urls, titulos, cor, p, gap); }
   window.autoslides = autoslides;
   window.autoparallax = autoparallax;
 
@@ -1699,12 +1708,12 @@ $_GET = [];
 <p><code>tipo</code> decide como a url é carregada. Sem tipo, ou com <code>"auto"</code>/<code>null</code>, vale a extensão da url: <code>.svg</code> é buscado por <code>fetch</code> e o código entra na janela, como na <code>svg()</code> (sujeito às regras de CORS); imagens (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code>, <code>.webp</code>, <code>.avif</code>, <code>.bmp</code>, <code>.ico</code>, <code>.apng</code>) entram como fundo de um bloco que ocupa a janela, centralizadas e cobrindo toda a área (<code>background-size: cover</code>); vídeos (<code>.mp4</code>, <code>.webm</code>) entram numa tag <code>&lt;video&gt;</code> com os controles nativos, inteiros na janela; qualquer outra url vira um <code>&lt;iframe frameborder="0"&gt;</code>, com o mesmo carregamento preguiçoso da <code>newframe</code>. Com tipo <code>"svg"</code>, <code>"jpg"</code>, <code>"jpeg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code> (e também os demais formatos de imagem da lista, ou <code>"iframe"</code>), a interpretação é forçada, mesmo que a url não termine com essa extensão.</p>
 <code class="sig">parallax(url, título, corDeFundo, tipo, w, h, x, y, p)</code>
 <p>Igual à <code>slide()</code> em tudo (argumentos, tipos, cor de fundo, aparência), com uma diferença: o conteúdo (imagem, vídeo, svg ou site) entra mais largo do que a janela, com metade da sobra para cada lado, e se desloca dentro dela num efeito de paralaxe. <code>p</code> (opcional, o último argumento) diz quanto mais largo, em porcentagem da largura da janela: um número ou texto, como <code>40</code> ou <code>"40%"</code>; sem <code>p</code>, vale 40%. Quanto maior o <code>p</code>, mais amplo o movimento. Quando a janela está no centro da tela, o conteúdo fica centralizado; conforme ela atravessa a área visível na horizontal, o conteúdo desliza no sentido contrário, mais devagar que a janela, até a sobra de um dos lados quando ela está entrando ou saindo pela borda da tela. Na vertical, o conteúdo tem a mesma altura da janela (assim os controles de vídeos e de embeds, como os do YouTube, continuam acessíveis). As janelas de <code>parallax()</code> também aparecem na <code>slidestitle()</code>. Sem título, usa "Parallax N".</p>
-<code class="sig">autoslides(urls, títulos, corDeFundo)</code>
-<p>Recebe uma lista de urls (ex.: <code>autoslides(["capa.jpg", "video.mp4", "https://site.org"], "Slide")</code>) e cria um <code>slide()</code> para cada uma, enfileirados na horizontal com 3% da largura da tela entre eles, todos centralizados na vertical. O primeiro fica centralizado na tela atual e os demais seguem para a direita. <code>títulos</code> é a base dos nomes, numerados em sequência: "Slide 1", "Slide 2", "Slide 3"... (sem ele, usa "Slide"). <code>corDeFundo</code> vale para todos, como na <code>slide()</code>.</p>
+<code class="sig">autoslides(urls, títulos, corDeFundo, gap)</code>
+<p>Recebe uma lista de urls (ex.: <code>autoslides(["capa.jpg", "video.mp4", "https://site.org"], "Slide")</code>) e cria um <code>slide()</code> para cada uma, enfileirados na horizontal com 3% da largura da tela entre eles, todos centralizados na vertical. O primeiro fica centralizado na tela atual e os demais seguem para a direita. <code>títulos</code> é a base dos nomes, numerados em sequência: "Slide 1", "Slide 2", "Slide 3"... (sem ele, usa "Slide"). <code>corDeFundo</code> vale para todos, como na <code>slide()</code>. <code>gap</code> (opcional, o último argumento) é o espaço entre os slides: um número em pixels do canvas (ex.: <code>40</code>) ou uma porcentagem da largura da tela (ex.: <code>"5%"</code>, recalculada quando a tela muda); sem ele, 3%.</p>
 <p>O tamanho de cada janela vem da própria mídia: a função descobre a largura e a altura originais de cada imagem, vídeo ou svg (o svg depende de o servidor permitir o <code>fetch</code>). Mídias menores que 90% da tela ficam no tamanho original; as maiores são reduzidas até caber em 90% da largura e 90% da altura, mantendo a proporção. Urls que não são imagem nem vídeo (sites), e mídias que falham ou demoram mais de 8 segundos para informar o tamanho, ficam com 75% da largura e 65% da altura da tela. As janelas só aparecem depois que todos os tamanhos chegam.</p>
 <p>A sequência é lembrada como um grupo: quando a tela muda de tamanho (ou entra/sai da tela cheia), tamanhos e espaçamentos são recalculados com as mesmas regras, sem sobrepor nem abrir buracos. Mover ou redimensionar uma janela à mão, dar a ela uma posição com <code>setPosition</code> ou transformá-la em widget a tira da sequência (as outras continuam). A função devolve uma Promise com a lista de janelas criadas, para quem quiser continuar por código: <code>autoslides(lista, "Slide").then(function(janelas){ ... })</code>. No <code>savestate()</code>, o comando entra como foi digitado; ao reproduzir, as dimensões são descobertas de novo.</p>
-<code class="sig">autoparallax(urls, títulos, corDeFundo, p)</code>
-<p>Igual à <code>autoslides()</code>, mas cria janelas de <code>parallax()</code> (nomes padrão "Parallax 1", "Parallax 2"...). <code>p</code> é opcional e funciona como na <code>parallax()</code> (padrão 40%).</p>
+<code class="sig">autoparallax(urls, títulos, corDeFundo, p, gap)</code>
+<p>Igual à <code>autoslides()</code>, mas cria janelas de <code>parallax()</code> (nomes padrão "Parallax 1", "Parallax 2"...). <code>p</code> é opcional e funciona como na <code>parallax()</code> (padrão 40%); <code>gap</code> funciona como na <code>autoslides()</code> (padrão 3%). Para dar só o <code>gap</code>, passe <code>null</code> no <code>p</code>: <code>autoparallax(lista, "Cena", null, null, "6%")</code>.</p>
 <hr>
 <h4>Faixa de títulos</h4>
 <code class="sig">supertitle(título, w, h, x, y)</code>

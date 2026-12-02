@@ -15,6 +15,6 @@ autoslides(["https://omnifolio.vercel.app/omnifiles/tameemsankari_overengeneerin
     "https://omnifolio.vercel.app/omnifiles/celestinopiatti_posters_3.jpeg",
     "https://omnifolio.vercel.app/omnifiles/GiorgiaLupi_DearData_themuseumofmodernart_1.jpg",
     "https://omnifolio.vercel.app/omnifiles/cakewalk35.png",
-    "https://omnifolio.vercel.app/omnifiles/poster_vitrium_opus.jpg"], "Referêncas", "#ff00ff");
+    "https://omnifolio.vercel.app/omnifiles/poster_vitrium_opus.jpg"], "Referêncas", "#ff00ff", "8%");
 
 bump();
