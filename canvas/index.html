@@ -181,6 +181,8 @@ $_GET = [];
   .slide-body video{ position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:contain; }
   .slide-body iframe{ position:absolute; inset:0; }
   .slide-svg{ position:absolute; inset:0; }
+  /* parallax(): o conteúdo é 20% maior que a janela (10% sobrando de cada lado) e desliza dentro dela */
+  .parallax-inner{ position:absolute; left:-10%; top:-10%; width:120%; height:120%; will-change:transform; }
   .slide-svg svg{ display:block; width:100%; height:100%; }
   /* janela estilo polaroid */
   .polaroid-body{
@@ -1369,9 +1371,15 @@ $_GET = [];
     if (SLIDE_IMG_EXT.indexOf(ext) !== -1) return 'image';
     return 'iframe';
   }
-  function slide(url, titulo, cor, tipo, w, h, x, y){
+  function slide(url, titulo, cor, tipo, w, h, x, y){ return makeSlide(false, url, titulo, cor, tipo, w, h, x, y); }
+  // parallax(): um slide cujo conteúdo é 20% maior que a janela e se desloca dentro dela, em sentido
+  // contrário, conforme a janela atravessa a tela na horizontal
+  function parallax(url, titulo, cor, tipo, w, h, x, y){ return makeSlide(true, url, titulo, cor, tipo, w, h, x, y); }
+  var parallaxWins = [];
+  var PARALLAX_EXTRA = 0.2; // conteúdo 20% maior: sobram 10% de cada lado para o deslocamento
+  function makeSlide(isParallax, url, titulo, cor, tipo, w, h, x, y){
     var id = idSeq++;
-    var name = titulo || ('Slide ' + id);
+    var name = titulo || ((isParallax ? 'Parallax ' : 'Slide ') + id);
     var pos = resolvePosition(name, w, h, x, y, id);
     var raw = String(url || '');
     var safeUrl = raw.replace(/"/g, '&quot;');
@@ -1386,9 +1394,15 @@ $_GET = [];
     } else {
       inner = buildLazyIframeHtml(raw).replace('<iframe ', '<iframe frameborder="0" ');
     }
+    if (isParallax) inner = '<div class="parallax-inner">' + inner + '</div>';
     var bodyHtml = '<div class="win-body no-padding slide-body">' + inner + '</div>';
     var win = createWindowShell(name, pos, bodyHtml, true, true); // sem cabeçalho e sem botão de fechar
-    win.classList.add('slide-win');
+    win.classList.add('slide-win'); // parallax também é um slide: entra no slidestitle() e no minimap como slide
+    if (isParallax){
+      win.classList.add('parallax-win');
+      win._parallaxInner = win.querySelector('.parallax-inner');
+      parallaxWins.push(win);
+    }
     // cor de fundo: a informada, ou a do título das janelas comuns (--win-header) do tema
     var bg = 'var(--win-header)';
     if (cor !== undefined && cor !== null && cor !== ''){
@@ -1412,6 +1426,27 @@ $_GET = [];
     return win;
   }
   window.slide = slide;
+  window.parallax = parallax;
+
+  // a cada quadro: posição horizontal da janela na tela -> deslocamento do conteúdo dentro dela.
+  // p = -1 quando a janela está entrando pela direita, 0 no centro da tela, 1 saindo pela esquerda (e vice-versa);
+  // o conteúdo anda em sentido contrário ao da janela, até os 10% que sobram de cada lado
+  function updateParallax(){
+    if (!parallaxWins.length) return;
+    parallaxWins = parallaxWins.filter(function(w){ return w.isConnected; });
+    var vw = viewport.clientWidth;
+    parallaxWins.forEach(function(win){
+      var inner = win._parallaxInner;
+      if (!inner || !win.offsetWidth) return;
+      var r = win.getBoundingClientRect();
+      if (r.right < 0 || r.left > vw) return; // fora da tela: não precisa mexer
+      var half = vw / 2 + r.width / 2;
+      var p = ((r.left + r.width / 2) - vw / 2) / (half || 1);
+      p = Math.max(-1, Math.min(1, p));
+      var shift = -p * (PARALLAX_EXTRA / 2) * win.offsetWidth; // em px da própria janela (sem o zoom)
+      inner.style.transform = 'translate3d(' + shift.toFixed(2) + 'px, 0, 0)';
+    });
+  }
 
   // ---- supertitle(título, w, h, x, y): faixa com os títulos das janelas visíveis, cada um na mesma
   // coordenada X (na tela) em que a sua janela está agora. Acompanha o pan, o zoom e também funciona como widget.
@@ -1529,13 +1564,15 @@ $_GET = [];
 <p>Janela de slide: sem barra de título, sem aba lateral e sem moldura, só a borda simples e a sombra das janelas comuns. Não tem botões nem alça de redimensionar e não se arrasta com o mouse: é posicionada por código (<code>w, h, x, y</code>, <code>setPosition</code>, <code>moveTo</code>) e fechada com <code>remove(título)</code>. Sem título, usa "Slide N".</p>
 <p><code>corDeFundo</code> é qualquer cor CSS (ex.: <code>"rgba(255, 255, 255, 1)"</code>) e pinta o fundo da janela; sem ela, vale a cor da barra de título das janelas comuns no tema atual.</p>
 <p><code>tipo</code> decide como a url é carregada. Sem tipo, ou com <code>"auto"</code>/<code>null</code>, vale a extensão da url: <code>.svg</code> é buscado por <code>fetch</code> e o código entra na janela, como na <code>svg()</code> (sujeito às regras de CORS); imagens (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code>, <code>.webp</code>, <code>.avif</code>, <code>.bmp</code>, <code>.ico</code>, <code>.apng</code>) entram como fundo de um bloco que ocupa a janela, centralizadas e cobrindo toda a área (<code>background-size: cover</code>); vídeos (<code>.mp4</code>, <code>.webm</code>) entram numa tag <code>&lt;video&gt;</code> com os controles nativos, inteiros na janela; qualquer outra url vira um <code>&lt;iframe frameborder="0"&gt;</code>, com o mesmo carregamento preguiçoso da <code>newframe</code>. Com tipo <code>"svg"</code>, <code>"jpg"</code>, <code>"jpeg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code> (e também os demais formatos de imagem da lista, ou <code>"iframe"</code>), a interpretação é forçada, mesmo que a url não termine com essa extensão.</p>
+<code class="sig">parallax(url, título, corDeFundo, tipo, w, h, x, y)</code>
+<p>Igual à <code>slide()</code> em tudo (argumentos, tipos, cor de fundo, aparência), com uma diferença: o conteúdo (imagem, vídeo, svg ou site) entra 20% maior do que a janela, sobrando 10% para cada lado, e se desloca dentro dela num efeito de paralaxe. Quando a janela está no centro da tela, o conteúdo fica centralizado; conforme ela atravessa a área visível na horizontal, o conteúdo desliza no sentido contrário, mais devagar que a janela, até os 10% de sobra quando ela está entrando ou saindo pela borda da tela. Na vertical, o conteúdo fica centralizado (sobram 10% em cima e embaixo). As janelas de <code>parallax()</code> também aparecem na <code>slidestitle()</code>. Sem título, usa "Parallax N".</p>
 <hr>
 <h4>Faixa de títulos</h4>
 <code class="sig">supertitle(título, w, h, x, y)</code>
 <p>Cria uma faixa retangular sem sombra, sem bordas e sem barra de título, com o fundo na cor <code>--muted</code> do tema. Dentro dela aparecem os títulos das janelas que estão visíveis na tela, cada um na mesma coordenada X em que a sua janela está naquele momento (alinhado à borda esquerda da janela e cortado na largura dela; se a janela começa antes da borda esquerda da faixa, o título fica preso a 20 pixels dessa borda enquanto a janela ainda passar por ali). Conforme o canvas se desloca ou o zoom muda, os títulos se deslocam dentro da faixa acompanhando as janelas, e somem quando a janela sai da tela. O texto usa a cor <code>--bg</code> do tema. Janelas que se sobrepõem na horizontal têm os títulos em linhas diferentes, para não se cobrirem. Outras faixas de títulos não entram na lista.</p>
 <p>A faixa se arrasta por ela mesma e se redimensiona pela alça do canto; fecha com <code>remove(título)</code>. Sem <code>w, h, x, y</code> (e sem posição registrada), nasce com 80% da largura da tela e 44 de altura, centralizada. A altura mínima é 16 (menor que a das outras janelas). Convertida em <code>widget()</code>, fica fixa na tela e os títulos continuam acompanhando a posição das janelas; nesse modo, ela some enquanto houver uma janela maximizada e volta ao restaurar. Sem título, usa "Supertitle N".</p>
 <code class="sig">slidestitle(título, w, h, x, y)</code>
-<p>Igual à <code>supertitle()</code> em tudo (aparência, cores, acompanhamento das janelas, margem de 20 pixels, altura mínima, widget), mas só mostra os títulos das janelas criadas com <code>slide()</code>; as demais janelas ficam de fora. Sem título, usa "Slidestitle N".</p>
+<p>Igual à <code>supertitle()</code> em tudo (aparência, cores, acompanhamento das janelas, margem de 20 pixels, altura mínima, widget), mas só mostra os títulos das janelas criadas com <code>slide()</code> e <code>parallax()</code>; as demais janelas ficam de fora. Sem título, usa "Slidestitle N".</p>
 <hr>
 <h4>Minimap</h4>
 <p>Na parte de baixo da tela fica um minimap: uma miniatura de todas as janelas do canvas, na posição e no tamanho relativos que têm, e um retângulo vazado na cor de destaque que mostra exatamente a parte do canvas que está na tela. Ele ocupa no máximo 70% da largura da tela e no máximo 2 vezes a altura da barra de comandos, e se ajusta para caber o conjunto de janelas e a área vista. Fica logo acima da barra de comandos quando ela está visível, e na altura dela quando ela não está (<code>nodev()</code>, <code>superdevmode()</code> ou <code>floatdevmode()</code>). Some enquanto há uma janela maximizada. Widgets não aparecem nele.</p>
@@ -2803,6 +2840,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     checkLazyFrames();
     pollState();
     updateSupertitles();
+    updateParallax();
     // o navegador pode rolar sozinho a área do canvas (foco num campo, âncora de um site embutido...),
     // deslocando tudo na vertical por fora do pan: aqui essa rolagem é desfeita a cada quadro
     if (viewport.scrollTop || viewport.scrollLeft){ viewport.scrollTop = 0; viewport.scrollLeft = 0; }
@@ -3922,7 +3960,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     newwindow: 1, newpermawindow: 1, newdoc: 1, newpermadoc: 1, newsdoc: 1, newpermasdoc: 1,
     newframe: 2, newpermaframe: 2, newidoc: 2, newpermaidoc: 2, newsidoc: 2, newpermasidoc: 2,
     run: 3, permarun: 3, rundoc: 3, runpermadoc: 3, runsdoc: 3, runpermasdoc: 3,
-    polaroid: 3, svg: 2, html: 2, block: 2, slide: 4, supertitle: 1, slidestitle: 1, openconsole: 0, state: 0
+    polaroid: 3, svg: 2, html: 2, block: 2, slide: 4, parallax: 4, supertitle: 1, slidestitle: 1, openconsole: 0, state: 0
   };
 
   // separa "fnName(...)" em nome + texto bruto dos argumentos, só se o comando for ESSA chamada pura
