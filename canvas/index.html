@@ -181,6 +181,8 @@ $_GET = [];
   .slide-body video{ position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:contain; }
   .slide-body iframe{ position:absolute; inset:0; }
   .slide-svg{ position:absolute; inset:0; }
+  /* plainslide() / plainparallax(): sem cantos arredondados, sem linha de borda e sem sombra */
+  .win.plain-win{ border:none; border-radius:0; box-shadow:none; }
   /* parallax(): o conteúdo é mais largo que a janela (padrão 40%, metade sobrando de cada lado) e desliza dentro dela */
   .parallax-inner{ position:absolute; left:-20%; top:0; width:140%; height:100%; will-change:transform; }
   .slide-svg svg{ display:block; width:100%; height:100%; }
@@ -360,8 +362,10 @@ $_GET = [];
   body.controls-centered #searchPanel{ top:50%; bottom:auto; transform:translateY(-50%); }
   body.bg-transparent, body.bg-transparent html{ background:transparent !important; }
   /* setBackground(vídeo): ocupa toda a tela, atrás do canvas, sem controles */
-  #bgVideo{ position:fixed; inset:0; width:100%; height:100%; object-fit:cover; z-index:-1; pointer-events:none; display:block; }
-  body.bg-transparent #bgVideo{ display:none; }
+  #bgLayers{ position:fixed; inset:0; z-index:-1; pointer-events:none; }
+  .bg-layer{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  video.bg-layer{ object-fit:cover; }
+  body.bg-transparent #bgLayers{ display:none; }
   /* janela do console (superdevmode): histórico rolável + linha de entrada */
   .console-body{
     display:flex; flex-direction:column; overflow:hidden;
@@ -1403,6 +1407,19 @@ $_GET = [];
     win._parallaxInner.style.width = ((1 + extra) * 100) + '%';
     return win;
   }
+  // plainslide() / plainparallax(): as mesmas janelas, sem cantos arredondados, sem linha de borda e sem sombra
+  function plainslide(url, titulo, cor, tipo, w, h, x, y){
+    var win = slide(url, titulo, cor, tipo, w, h, x, y);
+    win.classList.add('plain-win');
+    return win;
+  }
+  function plainparallax(url, titulo, cor, tipo, w, h, x, y, p){
+    var win = parallax(url, titulo, cor, tipo, w, h, x, y, p);
+    win.classList.add('plain-win');
+    return win;
+  }
+  window.plainslide = plainslide;
+  window.plainparallax = plainparallax;
   var parallaxWins = [];
   function makeSlide(isParallax, url, titulo, cor, tipo, w, h, x, y){
     var id = idSeq++;
@@ -1522,26 +1539,37 @@ $_GET = [];
     var k = Math.min(1, (vw * 0.9) / sw, (vh * 0.9) / sh); // só reduz, nunca amplia; mantém a proporção
     return { w: sw * k, h: sh * k };
   }
-  function layoutAutoGroup(g){
+  // startLeft (opcional): onde o primeiro slide começa (borda esquerda). Sem ele, o primeiro fica centralizado
+  // no ponto de partida do grupo. Devolve onde o último slide termina (ou null, se o grupo ficou vazio).
+  function layoutAutoGroup(g, startLeft){
     g.items = g.items.filter(function(it){ return it.win.isConnected && it.win._autoGroup === g; });
-    if (!g.items.length) return;
+    if (!g.items.length) return null;
     var vw = viewport.clientWidth, vh = viewport.clientHeight, z = g.z;
     // espaçamento: número = pixels do canvas; "N%" = porcentagem da largura da tela (recalculada); padrão 3%
     var gap = (g.gap.pct !== null) ? vw * g.gap.pct / 100 / z : g.gap.px;
-    var x = null;
+    var x = (typeof startLeft === 'number') ? startLeft + gap : null, end = null;
     g.items.forEach(function(it){
       var s = autoItemScreenSize(it, vw, vh);
       var w = s.w / z, h = s.h / z;
-      if (x === null) x = g.cx - w / 2; // o primeiro fica centralizado no ponto de partida
+      if (x === null) x = g.cx - w / 2; // o primeiro grupo: primeiro slide centralizado no ponto de partida
       var t = (it.win.classList.contains('maximized') && it.win._restore) ? it.win._restore : it.win.style;
       t.left = x + 'px'; t.top = (-h / 2) + 'px'; // y "auto": centro vertical do canvas
       t.width = w + 'px'; t.height = h + 'px';
+      end = x + w;
       x += w + gap;
     });
+    return end;
   }
+  // as sequências formam uma só fila: cada chamada auto continua de onde a anterior terminou
+  // (o espaço entre uma sequência e a seguinte é o gap da seguinte)
   function layoutAutoGroups(){
-    autoGroups = autoGroups.filter(function(g){ return g.items.some(function(it){ return it.win.isConnected; }); });
-    autoGroups.forEach(layoutAutoGroup);
+    autoGroups = autoGroups.filter(function(g){ return g.pending || g.items.some(function(it){ return it.win.isConnected; }); });
+    var lastEnd = null;
+    autoGroups.forEach(function(g){
+      if (g.pending) return;
+      var e = layoutAutoGroup(g, lastEnd);
+      if (e !== null) lastEnd = e;
+    });
   }
   function autoGap(gap, fname){
     if (gap === undefined || gap === null || gap === '') return { pct: 3, px: 0 };
@@ -1551,8 +1579,8 @@ $_GET = [];
     console.warn(fname + ': gap inválido (' + gap + '); usando 3%.');
     return { pct: 3, px: 0 };
   }
-  function makeAuto(isParallax, urls, titulos, cor, p, gap){
-    var fname = isParallax ? 'autoparallax' : 'autoslides';
+  function makeAuto(isParallax, urls, titulos, cor, p, gap, plain){
+    var fname = (plain ? 'autoplain' : 'auto') + (isParallax ? 'parallax' : 'slides');
     if (typeof urls === 'string') urls = [urls];
     if (!Array.isArray(urls) || !urls.length){
       console.warn(fname + ': informe uma lista de urls, ex.: ' + fname + '(["a.jpg", "b.mp4"], "Slide").');
@@ -1562,12 +1590,16 @@ $_GET = [];
     var start = screenToCanvas(viewport.clientWidth / 2, viewport.clientHeight / 2); // começa no centro da tela atual
     var z = zoom;
     var list = urls.map(function(u){ var url = String(u || ''); return { url: url, kind: slideKind(url, null) }; });
+    // o lugar na fila é reservado já na chamada: mesmo que esta sequência termine de carregar depois da
+    // seguinte, ela continua antes dela
+    var g = { items: [], cx: start.x, z: z, gap: autoGap(gap, fname), pending: true };
+    autoGroups.push(g);
     return Promise.all(list.map(function(it){ return mediaSize(it.url, it.kind); })).then(function(sizes){
-      var g = { items: [], cx: start.x, z: z, gap: autoGap(gap, fname) };
       var wins = list.map(function(it, i){
         var name = base + ' ' + (i + 1);
         var win = isParallax ? parallax(it.url, name, cor, null, 100, 100, 0, 0, p)
                              : slide(it.url, name, cor, null, 100, 100, 0, 0);
+        if (plain) win.classList.add('plain-win');
         win._pct = null; win._ratio = null; win._autoY = false; // quem cuida da geometria agora é a sequência
         win._autoGroup = g;
         // o tamanho vem da mídia: sem os mínimos das janelas comuns (senão um svg baixo seria esticado)
@@ -1575,16 +1607,20 @@ $_GET = [];
         g.items.push({ win: win, size: sizes[i] });
         return win;
       });
-      autoGroups.push(g);
-      layoutAutoGroup(g);
+      g.pending = false;
+      layoutAutoGroups();
       wins.forEach(saveWinState);
       return wins;
     });
   }
   function autoslides(urls, titulos, cor, gap){ return makeAuto(false, urls, titulos, cor, undefined, gap); }
   function autoparallax(urls, titulos, cor, p, gap){ return makeAuto(true, urls, titulos, cor, p, gap); }
+  function autoplainslides(urls, titulos, cor, gap){ return makeAuto(false, urls, titulos, cor, undefined, gap, true); }
+  function autoplainparallax(urls, titulos, cor, p, gap){ return makeAuto(true, urls, titulos, cor, p, gap, true); }
   window.autoslides = autoslides;
   window.autoparallax = autoparallax;
+  window.autoplainslides = autoplainslides;
+  window.autoplainparallax = autoplainparallax;
 
   // a cada quadro: posição horizontal da janela na tela -> deslocamento do conteúdo dentro dela.
   // p = -1 quando a janela está entrando pela direita, 0 no centro da tela, 1 saindo pela esquerda (e vice-versa);
@@ -1723,12 +1759,19 @@ $_GET = [];
 <p><code>corDeFundo</code> é qualquer cor CSS (ex.: <code>"rgba(255, 255, 255, 1)"</code>) e pinta o fundo da janela; sem ela, vale a cor da barra de título das janelas comuns no tema atual.</p>
 <p><code>tipo</code> decide como a url é carregada. Sem tipo, ou com <code>"auto"</code>/<code>null</code>, vale a extensão da url: <code>.svg</code> é buscado por <code>fetch</code> e o código entra na janela, como na <code>svg()</code> (sujeito às regras de CORS); imagens (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code>, <code>.webp</code>, <code>.avif</code>, <code>.bmp</code>, <code>.ico</code>, <code>.apng</code>) entram como fundo de um bloco que ocupa a janela, centralizadas e cobrindo toda a área (<code>background-size: cover</code>); vídeos (<code>.mp4</code>, <code>.webm</code>) entram numa tag <code>&lt;video&gt;</code> com os controles nativos, inteiros na janela; qualquer outra url vira um <code>&lt;iframe frameborder="0"&gt;</code>, com o mesmo carregamento preguiçoso da <code>newframe</code>. Com tipo <code>"svg"</code>, <code>"jpg"</code>, <code>"jpeg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code> (e também os demais formatos de imagem da lista, ou <code>"iframe"</code>), a interpretação é forçada, mesmo que a url não termine com essa extensão.</p>
 <p>Quando o conteúdo é imagem, vídeo ou svg, o botão direito e o do meio arrastam o canvas também por cima do slide, e a rolagem funciona como no fundo (vertical dá zoom, horizontal desloca) (e por isso o menu de contexto do navegador não aparece sobre ele). Em slides com site isso não acontece: dentro do iframe, os cliques pertencem ao site.</p>
+<code class="sig">plainslide(url, título, corDeFundo, tipo, w, h, x, y)</code>
+<p>Igual à <code>slide()</code> em tudo, mas sem cantos arredondados, sem a linha de borda e sem sombra: o conteúdo vai até o limite da janela.</p>
+<code class="sig">plainparallax(url, título, corDeFundo, tipo, w, h, x, y, p)</code>
+<p>Igual à <code>parallax()</code> em tudo, com o mesmo formato sem cantos, borda e sombra da <code>plainslide()</code>.</p>
 <code class="sig">parallax(url, título, corDeFundo, tipo, w, h, x, y, p)</code>
 <p>Igual à <code>slide()</code> em tudo (argumentos, tipos, cor de fundo, aparência, arrasto do canvas por cima), com uma diferença: o conteúdo (imagem, vídeo, svg ou site) entra mais largo do que a janela, com metade da sobra para cada lado, e se desloca dentro dela num efeito de paralaxe. <code>p</code> (opcional, o último argumento) diz quanto mais largo, em porcentagem da largura da janela: um número ou texto, como <code>40</code> ou <code>"40%"</code>; sem <code>p</code>, vale 40%. Quanto maior o <code>p</code>, mais amplo o movimento. Quando a janela está no centro da tela, o conteúdo fica centralizado; conforme ela atravessa a área visível na horizontal, o conteúdo desliza no sentido contrário, mais devagar que a janela, até a sobra de um dos lados quando ela está entrando ou saindo pela borda da tela. Na vertical, o conteúdo tem a mesma altura da janela (assim os controles de vídeos e de embeds, como os do YouTube, continuam acessíveis). As janelas de <code>parallax()</code> também aparecem na <code>slidestitle()</code>. Sem título, usa "Parallax N".</p>
 <code class="sig">autoslides(urls, títulos, corDeFundo, gap)</code>
 <p>Recebe uma lista de urls (ex.: <code>autoslides(["capa.jpg", "video.mp4", "https://site.org"], "Slide")</code>) e cria um <code>slide()</code> para cada uma, enfileirados na horizontal com 3% da largura da tela entre eles, todos centralizados na vertical. O primeiro fica centralizado na tela atual e os demais seguem para a direita. <code>títulos</code> é a base dos nomes, numerados em sequência: "Slide 1", "Slide 2", "Slide 3"... (sem ele, usa "Slide"). <code>corDeFundo</code> vale para todos, como na <code>slide()</code>. <code>gap</code> (opcional, o último argumento) é o espaço entre os slides: um número em pixels do canvas (ex.: <code>40</code>) ou uma porcentagem da largura da tela (ex.: <code>"5%"</code>, recalculada quando a tela muda); sem ele, 3%.</p>
 <p>O tamanho de cada janela vem da própria mídia: a função descobre a largura e a altura originais de cada imagem, vídeo ou svg (o svg depende de o servidor permitir o <code>fetch</code>). Mídias menores que 90% da tela ficam no tamanho original; as maiores são reduzidas até caber em 90% da largura e 90% da altura, mantendo a proporção. Urls que não são imagem nem vídeo (sites), e mídias que falham ou demoram mais de 8 segundos para informar o tamanho, ficam com 75% da largura e 65% da altura da tela. As janelas só aparecem depois que todos os tamanhos chegam.</p>
 <p>A sequência é lembrada como um grupo: quando a tela muda de tamanho (ou entra/sai da tela cheia), tamanhos e espaçamentos são recalculados com as mesmas regras, sem sobrepor nem abrir buracos. Mover ou redimensionar uma janela à mão, dar a ela uma posição com <code>setPosition</code> ou transformá-la em widget a tira da sequência (as outras continuam). A função devolve uma Promise com a lista de janelas criadas, para quem quiser continuar por código: <code>autoslides(lista, "Slide").then(function(janelas){ ... })</code>. No <code>savestate()</code>, o comando entra como foi digitado; ao reproduzir, as dimensões são descobertas de novo.</p>
+<code class="sig">autoplainslides(urls, títulos, corDeFundo, gap)</code> e <code class="sig">autoplainparallax(urls, títulos, corDeFundo, p, gap)</code>
+<p>Iguais à <code>autoslides()</code> e à <code>autoparallax()</code>, criando janelas de <code>plainslide()</code> e <code>plainparallax()</code>.</p>
+<p><b>Fila única:</b> as sequências das quatro funções auto formam uma só fila no canvas. A primeira começa com o primeiro slide centralizado na tela; cada chamada seguinte continua de onde a anterior terminou, com o seu próprio <code>gap</code> antes do primeiro slide. Isso vale mesmo que uma sequência termine de carregar depois da seguinte (a ordem é a das chamadas), e é refeito quando a tela muda de tamanho.</p>
 <code class="sig">autoparallax(urls, títulos, corDeFundo, p, gap)</code>
 <p>Igual à <code>autoslides()</code>, mas cria janelas de <code>parallax()</code> (nomes padrão "Parallax 1", "Parallax 2"...). <code>p</code> é opcional e funciona como na <code>parallax()</code> (padrão 40%); <code>gap</code> funciona como na <code>autoslides()</code> (padrão 3%). Para dar só o <code>gap</code>, passe <code>null</code> no <code>p</code>: <code>autoparallax(lista, "Cena", null, null, "6%")</code>.</p>
 <hr>
@@ -1887,6 +1930,8 @@ maximizada, vale para o tamanho/posição que ela recupera ao restaurar.</p>
 <p>Torna o fundo do ambiente transparente, para integrar melhor quando o Canvas Infinito é embutido sobre outra interface.</p>
 <code class="sig">setOpaqueBackground()</code>
 <p>Devolve o fundo do ambiente à cor sólida do tema atual.</p>
+<code class="sig">transitionBackground(rgba | url, tipo)</code>
+<p>Faz o mesmo que <code>setBackground()</code>, com os mesmos argumentos e regras, mas com uma transição de 0,4 segundo: o novo fundo surge por cima do atual, de transparente a opaco, e o anterior sai por baixo na segunda metade da transição. Imagens só começam a surgir depois de carregadas (o tamanho delas decide entre cobrir a tela e repetir). Sem argumento, o fundo atual some aos poucos e volta a cor do tema. Se outro fundo for pedido durante uma transição, o mais recente vale. Combina bem com <code>infocus()</code>.</p>
 <code class="sig">setBackground(rgba | url, tipo)</code>
 <p>Pinta o fundo do canvas com uma cor sólida. Aceita uma string com qualquer cor CSS, como <code>setBackground("rgba(20, 20, 30, 1)")</code> ou <code>setBackground("#1d1d24")</code>, ou quatro números <code>setBackground(20, 20, 30, 1)</code> (r, g, b de 0 a 255; a de 0 a 1, opcional). Também aceita a url de uma imagem ou de um vídeo, decidida pela extensão (o segundo argumento, opcional, força o tipo: <code>"jpg"</code>, <code>"png"</code>, <code>"mp4"</code>, <code>"webm"</code>...). Imagem com pelo menos 400 × 400 pixels cobre a tela inteira, centralizada e sem repetir (<code>background-size: cover</code>); imagem menor vira um padrão, no tamanho original, repetido pela tela. Vídeo ocupa todo o fundo, sem controles, sem som (é a condição do navegador para tocar sozinho) e em repetição. Uma url sem extensão conhecida é tentada como imagem. Uma cor depois de uma imagem/vídeo substitui o fundo; uma imagem/vídeo depois de uma cor mantém a cor por baixo (visível nas áreas transparentes). Sem argumento, volta à cor de fundo do tema e tira imagem e vídeo. O fundo vale só na sessão (não vai para o localStorage). Com <code>setTransparentBackground()</code> ativo, o fundo transparente tem prioridade.</p>
 <hr>
@@ -3587,75 +3632,106 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
   // ---- setBackground(cor): cor sólida de fundo do canvas ----
   // aceita qualquer cor CSS em string ("rgba(20, 20, 30, 1)", "#1d1d24"...) ou quatro números (r, g, b, a);
   // sem argumento, volta à cor de fundo do tema. Não é gravada no localStorage.
-  // além de cor, aceita a url de uma imagem ou de um vídeo (segundo argumento opcional força o tipo: "jpg", "png", "mp4"...)
-  var bgVideo = null, bgToken = 0;
-  function clearBgMedia(){
-    bgToken++; // cancela uma imagem que ainda esteja carregando
-    var st = document.body.style;
-    st.backgroundImage = ''; st.backgroundSize = ''; st.backgroundRepeat = ''; st.backgroundPosition = '';
-    if (bgVideo){ bgVideo.pause(); bgVideo.remove(); bgVideo = null; }
-  }
-  function setBackgroundMedia(url, tipo){
-    var kind = slideKind(url, tipo);
-    if (kind === 'iframe') kind = 'image'; // url sem extensão conhecida: tenta como imagem
-    clearBgMedia();
-    if (kind === 'video'){
-      var v = document.createElement('video');
-      v.id = 'bgVideo';
-      v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.controls = false;
-      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
-      v.src = url;
-      document.body.insertBefore(v, document.body.firstChild);
-      bgVideo = v;
-      var pr = v.play(); if (pr && pr.catch) pr.catch(function(){ /* o navegador pode adiar o autoplay até a primeira interação */ });
-      v.addEventListener('error', function(){ console.warn('setBackground: não foi possível carregar o vídeo "' + url + '".'); });
-      return true;
-    }
-    // imagem (ou svg): primeiro descobre o tamanho para decidir entre "cover" e padrão repetido
-    var token = bgToken;
-    var img = new Image();
-    img.onload = function(){
-      if (token !== bgToken) return; // outro setBackground veio depois
-      var big = img.naturalWidth >= 400 && img.naturalHeight >= 400;
-      var st = document.body.style;
-      st.backgroundImage = 'url("' + url.replace(/["\\]/g, '\\$&') + '")';
-      st.backgroundPosition = 'center center';
-      st.backgroundSize = big ? 'cover' : 'auto auto';
-      st.backgroundRepeat = big ? 'no-repeat' : 'repeat';
-    };
-    img.onerror = function(){ if (token === bgToken) console.warn('setBackground: não foi possível carregar a imagem "' + url + '".'); };
-    img.src = url;
-    return true;
-  }
-  function setBackground(r, g, b, a){
-    var cor;
-    if (r === undefined || r === null || r === ''){
-      document.body.style.backgroundColor = '';
-      clearBgMedia();
-      return true;
-    }
-    // texto que não é cor: url de imagem ou vídeo (g, se dado, força o tipo)
-    if (typeof r === 'string' && !(window.CSS && CSS.supports && CSS.supports('color', r.trim()))){
-      return setBackgroundMedia(r.trim(), g);
-    }
+  // ---- fundo: cor, imagem ou vídeo, em camadas atrás do canvas ----
+  // Cada fundo é uma camada (div ou video) dentro de #bgLayers. setBackground troca na hora;
+  // transitionBackground faz a nova camada surgir por cima (de transparente a opaca) e só então tira a anterior.
+  var bgLayers = document.createElement('div');
+  bgLayers.id = 'bgLayers';
+  document.body.insertBefore(bgLayers, document.body.firstChild);
+  var bgColor = null;   // cor atual (fica por baixo de uma imagem/vídeo dado depois)
+  var bgToken = 0;      // cancela um fundo que ainda estava carregando quando outro foi pedido
+  var BG_FADE = 400;    // ms
+
+  // interpreta os argumentos de setBackground/transitionBackground: cor, url (com tipo opcional) ou nada
+  function parseBgArgs(fname, r, g, b, a){
+    if (r === undefined || r === null || r === '') return { kind: 'none' };
     if (typeof r === 'number'){
       if ([r, g, b].some(function(v){ return typeof v !== 'number' || !isFinite(v); })){
-        console.warn('setBackground: informe r, g, b (0 a 255) e, opcionalmente, a (0 a 1).');
-        return false;
+        console.warn(fname + ': informe r, g, b (0 a 255) e, opcionalmente, a (0 a 1).');
+        return null;
       }
-      cor = 'rgba(' + r + ', ' + g + ', ' + b + ', ' + (typeof a === 'number' ? a : 1) + ')';
-    } else {
-      cor = String(r).trim();
+      return { kind: 'color', color: 'rgba(' + r + ', ' + g + ', ' + b + ', ' + (typeof a === 'number' ? a : 1) + ')' };
     }
-    if (!(window.CSS && CSS.supports && CSS.supports('color', cor))){
-      console.warn('setBackground: cor inválida: "' + cor + '". Ex.: setBackground("rgba(20, 20, 30, 1)") ou setBackground(20, 20, 30, 1).');
-      return false;
+    var str = String(r).trim();
+    if (window.CSS && CSS.supports && CSS.supports('color', str)) return { kind: 'color', color: str };
+    var k = slideKind(str, g);
+    return { kind: k === 'video' ? 'video' : 'image', url: str }; // sem extensão conhecida: tenta como imagem
+  }
+  // monta a camada; chama ready(el) quando ela pode aparecer (imagem: depois de saber o tamanho)
+  function buildBgLayer(spec, ready, fname){
+    var el;
+    if (spec.kind === 'color'){
+      el = document.createElement('div'); el.className = 'bg-layer';
+      el.style.backgroundColor = spec.color;
+      ready(el);
+    } else if (spec.kind === 'video'){
+      el = document.createElement('video'); el.className = 'bg-layer bg-video';
+      el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; el.controls = false;
+      el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('aria-hidden', 'true');
+      if (bgColor) el.style.backgroundColor = bgColor;
+      var shown = false;
+      function show(){ if (!shown){ shown = true; ready(el); var pr = el.play(); if (pr && pr.catch) pr.catch(function(){}); } }
+      el.addEventListener('loadeddata', show);
+      el.addEventListener('error', function(){ console.warn(fname + ': não foi possível carregar o vídeo "' + spec.url + '".'); });
+      setTimeout(show, 3000); // se o primeiro quadro demorar, aparece assim mesmo
+      el.src = spec.url;
+    } else { // imagem: o tamanho decide entre "cover" (≥ 400 × 400) e padrão repetido
+      var img = new Image();
+      img.onload = function(){
+        el = document.createElement('div'); el.className = 'bg-layer';
+        var big = img.naturalWidth >= 400 && img.naturalHeight >= 400;
+        if (bgColor) el.style.backgroundColor = bgColor;
+        el.style.backgroundImage = 'url("' + spec.url.replace(/["\\]/g, '\\$&') + '")';
+        el.style.backgroundPosition = 'center center';
+        el.style.backgroundSize = big ? 'cover' : 'auto auto';
+        el.style.backgroundRepeat = big ? 'no-repeat' : 'repeat';
+        ready(el);
+      };
+      img.onerror = function(){ console.warn(fname + ': não foi possível carregar a imagem "' + spec.url + '".'); };
+      img.src = spec.url;
     }
-    clearBgMedia(); // uma cor substitui a imagem/vídeo de fundo
-    document.body.style.backgroundColor = cor;
+  }
+  function removeBgLayer(el){ if (el.tagName === 'VIDEO'){ try { el.pause(); } catch (e) {} } el.remove(); }
+  function applyBackground(fname, fade, args){
+    var spec = parseBgArgs(fname, args[0], args[1], args[2], args[3]);
+    if (!spec) return false;
+    var token = ++bgToken;
+    if (spec.kind === 'color') bgColor = spec.color;
+    if (spec.kind === 'none') bgColor = null;
+    var old = Array.prototype.slice.call(bgLayers.children);
+    if (spec.kind === 'none'){ // volta à cor do tema
+      if (!fade){ old.forEach(removeBgLayer); return true; }
+      old.forEach(function(el){ el.style.transition = 'opacity ' + BG_FADE + 'ms ease'; el.style.opacity = '0'; });
+      setTimeout(function(){ old.forEach(function(el){ if (el.isConnected) removeBgLayer(el); }); }, BG_FADE + 50);
+      return true;
+    }
+    buildBgLayer(spec, function(el){
+      if (token !== bgToken){ removeBgLayer(el); return; } // outro fundo foi pedido nesse meio-tempo
+      var now = Array.prototype.slice.call(bgLayers.children);
+      if (!fade){
+        bgLayers.appendChild(el);
+        now.forEach(removeBgLayer);
+        return;
+      }
+      // a nova camada surge por cima; a(s) anterior(es) saem na segunda metade, por baixo, para que áreas
+      // transparentes da nova (cor com alfa, padrão com transparência) não troquem de uma vez no fim
+      el.style.opacity = '0';
+      el.style.transition = 'opacity ' + BG_FADE + 'ms ease';
+      bgLayers.appendChild(el);
+      el.getBoundingClientRect(); // garante que o estado inicial (transparente) foi aplicado antes da transição
+      el.style.opacity = '1';
+      now.forEach(function(o){
+        o.style.transition = 'opacity ' + (BG_FADE / 2) + 'ms linear ' + (BG_FADE / 2) + 'ms';
+        o.style.opacity = '0';
+      });
+      setTimeout(function(){ now.forEach(function(o){ if (o.isConnected) removeBgLayer(o); }); }, BG_FADE + 50);
+    }, fname);
     return true;
   }
+  function setBackground(r, g, b, a){ return applyBackground('setBackground', false, [r, g, b, a]); }
+  function transitionBackground(r, g, b, a){ return applyBackground('transitionBackground', true, [r, g, b, a]); }
   window.setBackground = setBackground;
+  window.transitionBackground = transitionBackground;
 
   // ---- buscar / localizar janela ----
   var btnSearch = document.getElementById('btnSearch');
@@ -4283,7 +4359,7 @@ janela State aberta, ela própria aparece no texto como <code>state(...)</code>.
     newwindow: 1, newpermawindow: 1, newdoc: 1, newpermadoc: 1, newsdoc: 1, newpermasdoc: 1,
     newframe: 2, newpermaframe: 2, newidoc: 2, newpermaidoc: 2, newsidoc: 2, newpermasidoc: 2,
     run: 3, permarun: 3, rundoc: 3, runpermadoc: 3, runsdoc: 3, runpermasdoc: 3,
-    polaroid: 3, svg: 2, html: 2, block: 2, slide: 4, parallax: 4, supertitle: 1, slidestitle: 1, openconsole: 0, state: 0
+    polaroid: 3, svg: 2, html: 2, block: 2, slide: 4, parallax: 4, plainslide: 4, plainparallax: 4, supertitle: 1, slidestitle: 1, openconsole: 0, state: 0
   };
 
   // separa "fnName(...)" em nome + texto bruto dos argumentos, só se o comando for ESSA chamada pura
