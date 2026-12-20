@@ -1395,6 +1395,8 @@ window.onmessage = function (e) {
     goprev();
   } else if (e.data == "n") {
     gonext();
+  } else if (e.data.match("mudasite:")) {
+    window.location.href = e.data.slice(9);
   } else {
     nowgo(parseInt(e.data));
   }
